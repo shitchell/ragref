@@ -10,16 +10,20 @@ describe('LLM Provider Registry', () => {
   it('test provider generates deterministic response', async () => {
     const provider = await createLLMProvider('test');
     const result = await provider.generate('Tell me about work orders.');
-    expect(typeof result).toBe('string');
-    expect(result.length).toBeGreaterThan(0);
+    expect(result).toBe('Summary: Tell me about work orders.');
+  });
+
+  it('test provider extracts content after Section: marker', async () => {
+    const provider = await createLLMProvider('test');
+    const result = await provider.generate('Summarize this.\nSection: Alpha Beta Gamma Delta');
+    expect(result).toBe('Summary: Alpha Beta Gamma Delta');
   });
 
   it('test provider supports batch generation', async () => {
     const provider = await createLLMProvider('test');
-    if (provider.generateBatch !== undefined) {
-      const results = await provider.generateBatch(['prompt 1', 'prompt 2']);
-      expect(results).toHaveLength(2);
-    }
+    const results = await provider.generateBatch!(['prompt 1', 'prompt 2']);
+    expect(results).toHaveLength(2);
+    expect(results[0]).toMatch(/^Summary:/);
   });
 
   it('throws for unknown provider', async () => {
