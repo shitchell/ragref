@@ -29,12 +29,14 @@ exampleCommand
   .option('--language <language>', 'Programming language', 'typescript')
   .option('--context <context>', 'Usage context or explanation')
   .option('--tags <tags>', 'Comma-separated tags')
+  .option('--link-to <id>', 'Link new example to an existing entity')
   .action(async (opts: {
     title: string;
     content: string;
     language: string;
     context?: string;
     tags?: string;
+    linkTo?: string;
   }) => {
     ensureDb();
     const example = await createExample({
@@ -53,6 +55,27 @@ exampleCommand
       console.log(`  language: ${example.language}${example.context !== null ? ` | context: ${example.context}` : ''}`);
       if (example.tags.length > 0) {
         console.log(`  tags: ${example.tags.join(', ')}`);
+      }
+    }
+
+    if (opts.linkTo !== undefined) {
+      const { createEdge } = await import('../core/graph/edges.js');
+      const { detectEntityType } = await import('../types/ids.js');
+      const toType = detectEntityType(opts.linkTo);
+      if (toType !== null) {
+        const edge = createEdge({
+          fromId: example.id,
+          fromType: 'example',
+          toId: opts.linkTo,
+          toType: toType,
+          relation: 'demonstrates',
+        });
+        if (!globals.quiet) {
+          console.log(`  linked: ${example.id} \u2014[demonstrates]\u2192 ${opts.linkTo} (edge ${edge.id})`);
+        }
+      } else {
+        console.error(`Cannot detect entity type for --link-to target: ${opts.linkTo}`);
+        process.exit(1);
       }
     }
   });

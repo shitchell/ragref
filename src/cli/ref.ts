@@ -38,12 +38,14 @@ refCommand
     'Source type (tested|documented|observed|inferred|hearsay)',
     'inferred',
   )
+  .option('--link-to <id>', 'Link new ref to an existing entity')
   .action(async (opts: {
     title: string;
     content: string;
     tags?: string;
     confidence: string;
     source: string;
+    linkTo?: string;
   }) => {
     ensureDb();
     const ref = await createRef({
@@ -62,6 +64,27 @@ refCommand
       console.log(`  confidence: ${ref.confidence} | source: ${ref.source}`);
       if (ref.tags.length > 0) {
         console.log(`  tags: ${ref.tags.join(', ')}`);
+      }
+    }
+
+    if (opts.linkTo !== undefined) {
+      const { createEdge } = await import('../core/graph/edges.js');
+      const { detectEntityType } = await import('../types/ids.js');
+      const toType = detectEntityType(opts.linkTo);
+      if (toType !== null) {
+        const edge = createEdge({
+          fromId: ref.id,
+          fromType: 'ref',
+          toId: opts.linkTo,
+          toType: toType,
+          relation: 'references',
+        });
+        if (!globals.quiet) {
+          console.log(`  linked: ${ref.id} \u2014[references]\u2192 ${opts.linkTo} (edge ${edge.id})`);
+        }
+      } else {
+        console.error(`Cannot detect entity type for --link-to target: ${opts.linkTo}`);
+        process.exit(1);
       }
     }
   });

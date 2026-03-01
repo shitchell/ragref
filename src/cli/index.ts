@@ -8,6 +8,7 @@ import { searchCommand } from './search.js';
 import { showCommand } from './show.js';
 import { refCommand } from './ref.js';
 import { exampleCommand } from './example.js';
+import { graphCommand } from './graph.js';
 
 const program = new Command();
 
@@ -44,6 +45,7 @@ program.addCommand(searchCommand);
 program.addCommand(showCommand);
 program.addCommand(refCommand);
 program.addCommand(exampleCommand);
+program.addCommand(graphCommand);
 
 export { program };
 
