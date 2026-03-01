@@ -22,6 +22,8 @@
     "glob": "^13.0.6",
     "js-yaml": "^4.1.1",
     "sqlite-vec": "^0.1.7-alpha.2",
+    "turndown": "^7.2.2",
+    "turndown-plugin-gfm": "^1.0.2",
     "ulid": "^3.0.2",
     "zod": "^4.3.6"
   },
@@ -29,6 +31,7 @@
     "@types/better-sqlite3": "^7.6.13",
     "@types/glob": "^8.1.0",
     "@types/js-yaml": "^4.0.9",
+    "@types/turndown": "^5.0.6",
     "@typescript-eslint/eslint-plugin": "^8.56.1",
     "@typescript-eslint/parser": "^8.56.1",
     "drizzle-kit": "^0.31.9",
