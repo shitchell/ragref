@@ -1,0 +1,46 @@
+// src/cli/search.ts
+import { Command } from 'commander';
+import { globals } from './globals.js';
+import { createDatabase } from '../core/db/connection.js';
+import { resolvePath } from '../config/loader.js';
+import { hybridSearch } from '../core/search/hybrid.js';
+import { formatSearchResults } from './display.js';
+
+export const searchCommand = new Command('search')
+  .description('Search the knowledge base')
+  .argument('<query>', 'Search query')
+  .option('--type <type>', 'Filter by type: doc, chunk, ref, example, all', 'all')
+  .option('--collection <name>', 'Filter by collection')
+  .option('--version <ver>', 'Filter/score by version')
+  .option('--tags <tags>', 'Filter by tags', (val: string) => val.split(','))
+  .option('--limit <n>', 'Max results', (val: string) => parseInt(val, 10))
+  .option('-g, --grouped', 'Group chunks under parent documents')
+  .option('--no-preview', 'Omit previews')
+  .action(async (query: string, opts: {
+    type: string;
+    collection?: string;
+    version?: string;
+    tags?: string[];
+    limit?: number;
+    grouped?: boolean;
+    preview?: boolean;
+  }) => {
+    const config = globals.config;
+    if (config === null) throw new Error('Config not loaded');
+
+    const dbPath = resolvePath(config.database.path);
+    createDatabase(dbPath, { dimensions: 384 });
+
+    const limit = opts.limit ?? config.search.default_limit;
+
+    const results = await hybridSearch({
+      query,
+      limit,
+      searchConfig: config.search,
+      displayConfig: config.display,
+      collectionFilter: opts.collection,
+      tagFilter: opts.tags,
+    });
+
+    console.log(formatSearchResults(results, globals.verbose, globals.jsonOutput));
+  });

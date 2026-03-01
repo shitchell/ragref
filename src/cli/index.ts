@@ -1,7 +1,11 @@
-// src/cli/index.ts
+// src/cli/index.ts — updated with all commands
 import { Command } from 'commander';
 import { resolveConfig } from '../config/loader.js';
 import { globals } from './globals.js';
+import { adminCommand } from './admin.js';
+import { ingestCommand } from './ingest.js';
+import { searchCommand } from './search.js';
+import { showCommand } from './show.js';
 
 const program = new Command();
 
@@ -32,16 +36,13 @@ program
     globals.quiet = opts.quiet ?? false;
   });
 
-// Import and register subcommands
-// These will be added in Task 14
-// program.addCommand(ingestCommand);
-// program.addCommand(searchCommand);
-// program.addCommand(adminCommand);
-// program.addCommand(configCommand);
+program.addCommand(adminCommand);
+program.addCommand(ingestCommand);
+program.addCommand(searchCommand);
+program.addCommand(showCommand);
 
 export { program };
 
-// Entry point
 if (process.argv[1]?.endsWith('index.js') || process.argv[1]?.endsWith('index.ts')) {
   program.parse();
 }
