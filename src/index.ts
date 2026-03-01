@@ -19,7 +19,7 @@ export type { Chunk } from './core/ingest/chunking.js';
 
 // Search
 export { hybridSearch } from './core/search/hybrid.js';
-export type { SearchResult, HybridSearchOptions } from './core/search/hybrid.js';
+export type { SearchResult, HybridSearchOptions, EntityTypeFilter } from './core/search/hybrid.js';
 export { keywordScore } from './core/search/keyword.js';
 export { distanceToScore, computeScore } from './core/search/scoring.js';
 export { getPreview } from './core/search/preview.js';

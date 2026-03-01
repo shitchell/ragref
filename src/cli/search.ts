@@ -33,12 +33,15 @@ export const searchCommand = new Command('search')
 
     const limit = opts.limit ?? config.search.default_limit;
 
+    const typeFilter = opts.type as 'doc' | 'chunk' | 'ref' | 'example' | 'all';
+
     const results = await hybridSearch({
       query,
       limit,
       searchConfig: config.search,
       displayConfig: config.display,
       collectionFilter: opts.collection,
+      typeFilter,
       tagFilter: opts.tags,
     });
 

@@ -12,10 +12,17 @@ export function formatSearchResult(result: SearchResult, verbose: boolean): stri
   const meta: string[] = [];
   if (result.collectionName !== undefined) meta.push(`collection: ${result.collectionName}`);
   meta.push(`${result.contentLength.toLocaleString()} bytes`);
+  if (result.confidence !== undefined) meta.push(`confidence: ${result.confidence}`);
+  if (result.source !== undefined) meta.push(`source: ${result.source}`);
+  if (result.language !== undefined) meta.push(`lang: ${result.language}`);
   if (meta.length > 0) lines.push(`  ${meta.join(' | ')}`);
 
   if (result.breadcrumb !== undefined && result.breadcrumb !== null) {
     lines.push(`  breadcrumb: ${result.breadcrumb}`);
+  }
+
+  if (result.tags.length > 0) {
+    lines.push(`  tags: ${result.tags.join(', ')}`);
   }
 
   if (result.preview.length > 0) {
