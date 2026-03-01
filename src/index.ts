@@ -24,6 +24,19 @@ export { keywordScore } from './core/search/keyword.js';
 export { distanceToScore, computeScore } from './core/search/scoring.js';
 export { getPreview } from './core/search/preview.js';
 
+// Entities (Phase 2)
+export { createRef, getRef, listRefs, updateRef, deleteRef } from './core/entities/refs.js';
+export type { RefEntity, CreateRefOptions, ListRefsOptions, UpdateRefOptions } from './core/entities/refs.js';
+export { createExample, getExample, listExamples, updateExample, deleteExample } from './core/entities/examples.js';
+export type { ExampleEntity, CreateExampleOptions, ListExamplesOptions, UpdateExampleOptions } from './core/entities/examples.js';
+
+// Graph (Phase 2)
+export { createEdge, deleteEdge, getEdgesFrom, getEdgesTo, getRelated } from './core/graph/edges.js';
+export type { EdgeEntity, CreateEdgeOptions, RelatedEntity } from './core/graph/edges.js';
+
+// Links (Phase 2)
+export { extractAndStoreLinks, resolveAnchors } from './core/ingest/links.js';
+
 // Providers
 export { createEmbeddingProvider } from './providers/embeddings/index.js';
 export type { EmbeddingProvider } from './providers/embeddings/interface.js';
