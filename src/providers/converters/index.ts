@@ -34,8 +34,8 @@ const registry: Record<string, ConverterFactory> = {
     return new HtmlConverter();
   },
   pdf: async () => {
-    // Stub — Phase 3
-    throw new Error('PDF converter not yet implemented.');
+    const { PdfConverter } = await import('./pdf.js');
+    return new PdfConverter();
   },
 };
 
