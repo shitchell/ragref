@@ -151,8 +151,7 @@ describe('PdfConverter', () => {
       'fixtures',
       'sample.pdf',
     );
-    // Skip if fixture doesn't exist (CI without fixtures)
-    if (!fs.existsSync(fixturePath)) return;
+    expect(fs.existsSync(fixturePath), `fixture missing: ${fixturePath}`).toBe(true);
 
     const result = await converter.convert(fixturePath);
     expect(result.text).toContain('Hello PDF World');
@@ -175,8 +174,7 @@ describe('PdfConverter', () => {
     const filePath = writePdfFile('long.pdf', pdf);
 
     const result = await converter.convert(filePath);
-    if (result.title !== null) {
-      expect(result.title.length).toBeLessThanOrEqual(200);
-    }
+    expect(result.title).not.toBeNull();
+    expect(result.title!.length).toBeLessThanOrEqual(200);
   });
 });
