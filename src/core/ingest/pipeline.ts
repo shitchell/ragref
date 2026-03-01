@@ -9,6 +9,7 @@ import { detectFormat, createConverter } from '../../providers/converters/index.
 import { createEmbeddingProvider } from '../../providers/embeddings/index.js';
 import { SqliteVecStore } from '../../providers/vector-store/sqlite-vec.js';
 import { chunkDocument } from './chunking.js';
+import { extractAndStoreLinks, resolveAnchors } from './links.js';
 import type { Profile } from '../../config/schema.js';
 
 export interface IngestFileOptions {
@@ -198,6 +199,16 @@ export async function ingestFile(options: IngestFileOptions): Promise<IngestFile
     }
   }
 
+  // Store extracted links as resource anchors (deferred resolution)
+  if (converted.links.length > 0) {
+    extractAndStoreLinks({
+      entityId: docId,
+      entityType: 'doc',
+      collectionName: options.collectionName,
+      links: converted.links,
+    });
+  }
+
   return { documentId: docId, chunkCount: chunks.length, skipped: false };
 }
 
@@ -245,6 +256,9 @@ export async function ingestDirectory(
       });
     }
   }
+
+  // Resolve any newly-resolvable links to edges
+  resolveAnchors(options.collectionName);
 
   return result;
 }
