@@ -33,13 +33,21 @@ function extractLinksFromHtml(html: string): ExtractedLink[] {
       continue;
     }
 
+    // Skip empty href
+    if (href === '') continue;
+
     const cleanText = stripHtmlTags(text);
     const hashIndex = href.indexOf('#');
     if (hashIndex === -1) {
       links.push({ path: href, fragment: null, text: cleanText });
     } else {
+      const pathPart = href.slice(0, hashIndex);
+      if (pathPart === '') {
+        // Pure fragment — references current document, skip
+        continue;
+      }
       links.push({
-        path: href.slice(0, hashIndex) || href,
+        path: pathPart,
         fragment: href.slice(hashIndex + 1),
         text: cleanText,
       });
@@ -99,7 +107,12 @@ export class HtmlConverter implements Converter {
         .replace(/^#{1,6}\s+/gm, '')
         .replace(/^\s*[-*+]\s+/gm, '')
         .replace(/^\s*\d+\.\s+/gm, '')
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1');
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/^\|.*\|$/gm, (match) => {
+          // Convert table row to space-separated values
+          return match.replace(/^\||\|$/g, '').split('|').map(s => s.trim()).filter(Boolean).join('  ');
+        })
+        .replace(/^\s*[-|: ]+\s*$/gm, '');  // Remove separator rows like | --- | --- |
     }
 
     // Normalize empty title to null

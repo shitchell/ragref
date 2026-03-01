@@ -109,6 +109,47 @@ describe('HtmlConverter', () => {
     expect(result.links).toEqual([]);
   });
 
+  it('skips anchor-only fragment links', async () => {
+    const filePath = writeFile('fragment.html', `
+      <html><body>
+        <a href="#section">Jump to section</a>
+        <a href="other.html#section">Other page section</a>
+      </body></html>
+    `);
+    const result = await converter.convert(filePath);
+    // Pure fragment link should be skipped, only the cross-file link should remain
+    expect(result.links).toHaveLength(1);
+    expect(result.links[0]!.path).toBe('other.html');
+    expect(result.links[0]!.fragment).toBe('section');
+  });
+
+  it('skips empty href links', async () => {
+    const filePath = writeFile('empty-href.html', `
+      <html><body>
+        <a href="">Empty Link</a>
+        <a href="real.html">Real Link</a>
+      </body></html>
+    `);
+    const result = await converter.convert(filePath);
+    expect(result.links).toHaveLength(1);
+    expect(result.links[0]!.path).toBe('real.html');
+  });
+
+  it('strips GFM table markup in plain text mode', async () => {
+    const filePath = writeFile('table-plain.html', `
+      <html><body>
+        <table>
+          <thead><tr><th>Name</th><th>Value</th></tr></thead>
+          <tbody><tr><td>Alpha</td><td>1</td></tr></tbody>
+        </table>
+      </body></html>
+    `);
+    const result = await converter.convert(filePath, { outputFormat: 'plain' });
+    expect(result.text).toContain('Name');
+    expect(result.text).toContain('Alpha');
+    expect(result.text).not.toContain('|');
+  });
+
   it('strips <script> and <style> tags', async () => {
     const filePath = writeFile('scripted.html', `
       <html><body>
