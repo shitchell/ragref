@@ -13,6 +13,7 @@ export interface GenerateSummariesOptions {
 export interface GenerateSummariesResult {
   summarized: number;
   skipped: number;
+  failed: number;
 }
 
 export function computePromptHash(template: string): string {
@@ -41,7 +42,7 @@ export async function generateChunkSummaries(
   const skipped = totalChunks - chunks.length;
 
   if (chunks.length === 0) {
-    return { summarized: 0, skipped };
+    return { summarized: 0, skipped, failed: 0 };
   }
 
   const provider = await createLLMProvider(summaryConfig.provider, {
@@ -53,12 +54,52 @@ export async function generateChunkSummaries(
   );
 
   let summarized = 0;
-  for (const chunk of chunks) {
-    const prompt = summaryConfig.prompt_template.replace('{content}', chunk.content);
-    const summary = await provider.generate(prompt);
-    updateStmt.run(summary, provider.modelId, promptHash, chunk.id);
-    summarized++;
+  let failed = 0;
+
+  if (provider.generateBatch !== undefined) {
+    // Batch generation path
+    const prompts = chunks.map((c) =>
+      summaryConfig.prompt_template.replace('{content}', c.content),
+    );
+    try {
+      const summaries = await provider.generateBatch(prompts);
+      for (let i = 0; i < chunks.length; i++) {
+        const summary = summaries[i];
+        const chunk = chunks[i];
+        if (summary !== undefined && chunk !== undefined) {
+          updateStmt.run(summary, provider.modelId, promptHash, chunk.id);
+          summarized++;
+        } else {
+          failed++;
+        }
+      }
+    } catch {
+      // Batch failed entirely — fall through to serial path
+      failed = 0;
+      for (const chunk of chunks) {
+        try {
+          const prompt = summaryConfig.prompt_template.replace('{content}', chunk.content);
+          const summary = await provider.generate(prompt);
+          updateStmt.run(summary, provider.modelId, promptHash, chunk.id);
+          summarized++;
+        } catch {
+          failed++;
+        }
+      }
+    }
+  } else {
+    // Serial generation path with per-chunk error handling
+    for (const chunk of chunks) {
+      try {
+        const prompt = summaryConfig.prompt_template.replace('{content}', chunk.content);
+        const summary = await provider.generate(prompt);
+        updateStmt.run(summary, provider.modelId, promptHash, chunk.id);
+        summarized++;
+      } catch {
+        failed++;
+      }
+    }
   }
 
-  return { summarized, skipped };
+  return { summarized, skipped, failed };
 }

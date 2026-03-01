@@ -211,8 +211,11 @@ export async function ingestFile(options: IngestFileOptions): Promise<IngestFile
     });
   }
 
-  // Generate chunk summaries if requested
-  if (options.generateSummaries === true) {
+  // Generate chunk summaries if requested via CLI flag or profile config
+  if (
+    options.generateSummaries === true ||
+    options.profile.summaries.enabled === true
+  ) {
     const { generateChunkSummaries } = await import('./summaries.js');
     await generateChunkSummaries({
       documentId: docId,
