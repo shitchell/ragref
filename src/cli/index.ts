@@ -6,6 +6,7 @@ import { adminCommand } from './admin.js';
 import { ingestCommand } from './ingest.js';
 import { searchCommand } from './search.js';
 import { showCommand } from './show.js';
+import { refCommand } from './ref.js';
 
 const program = new Command();
 
@@ -40,6 +41,7 @@ program.addCommand(adminCommand);
 program.addCommand(ingestCommand);
 program.addCommand(searchCommand);
 program.addCommand(showCommand);
+program.addCommand(refCommand);
 
 export { program };
 
