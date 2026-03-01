@@ -60,6 +60,71 @@ describe('computeScore', () => {
   });
 });
 
+describe('computeScore with link boost', () => {
+  it('applies link boost when provided', () => {
+    const withoutLinks = computeScore({
+      distance: 1.0,
+      keywordScore: 0,
+      isChunk: false,
+      searchConfig,
+    });
+    const withLinks = computeScore({
+      distance: 1.0,
+      keywordScore: 0,
+      isChunk: false,
+      searchConfig,
+      linkBoost: 0.1,
+    });
+    expect(withLinks).toBeGreaterThan(withoutLinks);
+  });
+
+  it('link boost is additive after main score', () => {
+    const score = computeScore({
+      distance: 0.5,
+      keywordScore: 2.0,
+      isChunk: false,
+      searchConfig,
+      linkBoost: 0.15,
+    });
+    const scoreNoLinks = computeScore({
+      distance: 0.5,
+      keywordScore: 2.0,
+      isChunk: false,
+      searchConfig,
+    });
+    expect(score - scoreNoLinks).toBeCloseTo(0.15, 2);
+  });
+
+  it('defaults to zero boost when linkBoost is omitted', () => {
+    const withExplicitZero = computeScore({
+      distance: 0.8,
+      keywordScore: 1.0,
+      isChunk: false,
+      searchConfig,
+      linkBoost: 0,
+    });
+    const withOmitted = computeScore({
+      distance: 0.8,
+      keywordScore: 1.0,
+      isChunk: false,
+      searchConfig,
+    });
+    expect(withExplicitZero).toBe(withOmitted);
+  });
+
+  it('can push score above 1.0 since it is additive after clamping', () => {
+    // A very close distance gives score near 1.0, adding link boost should exceed 1.0
+    const score = computeScore({
+      distance: 0.1,
+      keywordScore: 5.0,
+      isChunk: true,
+      searchConfig,
+      linkBoost: 0.25,
+    });
+    expect(score).toBeGreaterThan(1.0);
+  });
+});
+
 describe('getPreview', () => {
   it('returns summary when available', () => {
     const preview = getPreview(

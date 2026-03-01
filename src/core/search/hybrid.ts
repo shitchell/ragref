@@ -6,6 +6,27 @@ import { computeScore } from './scoring.js';
 import { getPreview } from './preview.js';
 import { detectEntityType } from '../../types/ids.js';
 import type { SearchConfig, DisplayConfig } from '../../config/schema.js';
+import type Database from 'better-sqlite3';
+
+/**
+ * Compute an additive link boost for an entity based on its graph edge count.
+ * More edges = higher boost, up to `link_boost_factor`.
+ * The boost scales linearly: each edge contributes factor/5, capped at factor.
+ */
+function computeLinkBoost(
+  db: Database.Database,
+  entityId: string,
+  searchConfig: SearchConfig,
+): number {
+  const row = db
+    .prepare('SELECT COUNT(*) as c FROM edges WHERE from_id = ? OR to_id = ?')
+    .get(entityId, entityId) as { c: number };
+  if (row.c === 0) return 0;
+  return Math.min(
+    searchConfig.link_boost_factor,
+    row.c * (searchConfig.link_boost_factor / 5),
+  );
+}
 
 export interface SearchResult {
   id: string;
@@ -87,11 +108,23 @@ export async function hybridSearch(
     }
 
     const kwScore = keywordScore(query, { title: doc.title, content: doc.content, tags }, searchConfig);
+    const baseScore = computeScore({
+      distance: vr.distance,
+      keywordScore: kwScore,
+      isChunk: false,
+      searchConfig,
+    });
+
+    // Only apply link boost when base score exceeds minimum threshold
+    const linkBoost = baseScore >= searchConfig.link_boost_min_score
+      ? computeLinkBoost(db, doc.id, searchConfig)
+      : 0;
     const score = computeScore({
       distance: vr.distance,
       keywordScore: kwScore,
       isChunk: false,
       searchConfig,
+      linkBoost,
     });
 
     resultMap.set(doc.id, {
@@ -148,11 +181,28 @@ export async function hybridSearch(
       { title: chunkTitle, content: chunk.content, tags },
       searchConfig,
     );
+    const baseScore = computeScore({
+      distance: vr.distance,
+      keywordScore: kwScore,
+      isChunk: true,
+      searchConfig,
+    });
+
+    // Link boost: check chunk first, then fall back to parent document.
+    // Only apply when base score exceeds minimum threshold.
+    let linkBoost = 0;
+    if (baseScore >= searchConfig.link_boost_min_score) {
+      linkBoost = computeLinkBoost(db, chunk.id, searchConfig);
+      if (linkBoost === 0) {
+        linkBoost = computeLinkBoost(db, chunk.document_id, searchConfig);
+      }
+    }
     const score = computeScore({
       distance: vr.distance,
       keywordScore: kwScore,
       isChunk: true,
       searchConfig,
+      linkBoost,
     });
 
     // Dedup by document_id — keep whichever scored higher
