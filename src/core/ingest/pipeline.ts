@@ -21,6 +21,7 @@ export interface IngestFileOptions {
   version?: string;
   metadata?: Record<string, unknown>;
   formatOverride?: string;
+  generateSummaries?: boolean;
 }
 
 export interface IngestFileResult {
@@ -38,6 +39,7 @@ export interface IngestDirectoryOptions {
   version?: string;
   metadata?: Record<string, unknown>;
   formatOverride?: string;
+  generateSummaries?: boolean;
   prune?: boolean;
   dryRun?: boolean;
 }
@@ -209,6 +211,15 @@ export async function ingestFile(options: IngestFileOptions): Promise<IngestFile
     });
   }
 
+  // Generate chunk summaries if requested
+  if (options.generateSummaries === true) {
+    const { generateChunkSummaries } = await import('./summaries.js');
+    await generateChunkSummaries({
+      documentId: docId,
+      summaryConfig: options.profile.summaries,
+    });
+  }
+
   return { documentId: docId, chunkCount: chunks.length, skipped: false };
 }
 
@@ -241,6 +252,7 @@ export async function ingestDirectory(
         version: options.version,
         metadata: options.metadata,
         formatOverride: options.formatOverride,
+        generateSummaries: options.generateSummaries,
       });
 
       if (fileResult.skipped) {
