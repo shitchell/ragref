@@ -3,8 +3,10 @@ import { Command } from 'commander';
 import { globals } from './globals.js';
 import { createDatabase } from '../core/db/connection.js';
 import { resolvePath } from '../config/loader.js';
+import { resolveProfile } from '../config/profiles.js';
 import { hybridSearch } from '../core/search/hybrid.js';
 import { formatSearchResults } from './display.js';
+import type { SummaryProfileConfig } from '../config/schema.js';
 
 export const searchCommand = new Command('search')
   .description('Search the knowledge base')
@@ -35,6 +37,15 @@ export const searchCommand = new Command('search')
 
     const typeFilter = opts.type as 'doc' | 'chunk' | 'ref' | 'example' | 'all';
 
+    // Resolve summary profile for lazy generation if enabled
+    let summaryProfile: SummaryProfileConfig | undefined;
+    if (config.summaries.lazy_on_search) {
+      const { profile } = resolveProfile(config, {
+        collectionName: opts.collection ?? 'default',
+      });
+      summaryProfile = profile.summaries;
+    }
+
     const results = await hybridSearch({
       query,
       limit,
@@ -43,6 +54,8 @@ export const searchCommand = new Command('search')
       collectionFilter: opts.collection,
       typeFilter,
       tagFilter: opts.tags,
+      summariesConfig: config.summaries,
+      summaryProfile,
     });
 
     console.log(formatSearchResults(results, globals.verbose, globals.jsonOutput));

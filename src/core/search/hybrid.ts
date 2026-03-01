@@ -5,7 +5,7 @@ import { keywordScore } from './keyword.js';
 import { computeScore } from './scoring.js';
 import { getPreview } from './preview.js';
 import { detectEntityType } from '../../types/ids.js';
-import type { SearchConfig, DisplayConfig } from '../../config/schema.js';
+import type { SearchConfig, DisplayConfig, SummaryProfileConfig } from '../../config/schema.js';
 import type Database from 'better-sqlite3';
 
 /**
@@ -58,6 +58,8 @@ export interface HybridSearchOptions {
   collectionFilter?: string;
   typeFilter?: EntityTypeFilter;
   tagFilter?: string[];
+  summariesConfig?: { lazy_on_search: boolean };
+  summaryProfile?: SummaryProfileConfig;
 }
 
 /**
@@ -192,6 +194,10 @@ export async function hybridSearch(
     });
   }
 
+  // Track document IDs that have already been lazily summarized
+  // to avoid redundant calls when multiple chunks from the same document match
+  const lazySummarizedDocIds = new Set<string>();
+
   // Process chunk-level results
   for (const vr of chunkVectorResults) {
     const chunk = db
@@ -286,6 +292,35 @@ export async function hybridSearch(
       documentId: chunk.document_id,
       tags,
     });
+
+    // Lazy summary: generate if missing and config says to
+    if (
+      options.summariesConfig?.lazy_on_search === true &&
+      options.summaryProfile !== undefined &&
+      chunk.summary === null &&
+      !lazySummarizedDocIds.has(chunk.document_id)
+    ) {
+      lazySummarizedDocIds.add(chunk.document_id);
+      const { generateChunkSummaries } = await import('../ingest/summaries.js');
+      await generateChunkSummaries({
+        documentId: chunk.document_id,
+        summaryConfig: options.summaryProfile,
+      });
+      // Re-read chunk summary and update preview
+      const refreshed = db
+        .prepare('SELECT summary FROM chunks WHERE id = ?')
+        .get(chunk.id) as { summary: string | null } | undefined;
+      if (refreshed?.summary !== null && refreshed?.summary !== undefined) {
+        const entry = resultMap.get(chunk.id);
+        if (entry !== undefined) {
+          entry.preview = getPreview(
+            { summary: refreshed.summary, content: chunk.content },
+            displayConfig,
+            query,
+          );
+        }
+      }
+    }
   }
 
   // Process ref results
