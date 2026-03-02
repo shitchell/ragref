@@ -15,7 +15,7 @@ const program = new Command();
 program
   .name('ragref')
   .description('Knowledge base for AI agents and humans')
-  .version('0.1.0')
+  .version('0.1.0', '-V, --app-version')
   .option('-c <overrides...>', 'Config overrides (key=value)')
   .option('--db <path>', 'Override database path')
   .option('--verbose', 'Verbose output', false)
