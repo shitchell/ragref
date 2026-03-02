@@ -106,7 +106,9 @@ export async function ingestFile(options: IngestFileOptions): Promise<IngestFile
   // Detect format and convert
   const format = options.formatOverride ?? detectFormat(options.filePath);
   const converter = await createConverter(format);
-  const converted = await converter.convert(options.filePath);
+  const converted = await converter.convert(options.filePath, {
+    outputFormat: options.profile.conversion.output_format,
+  });
 
   // Chunk
   const chunks = chunkDocument(converted.text, options.profile.chunking);
