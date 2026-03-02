@@ -44,3 +44,13 @@ export type { VectorStore } from './providers/vector-store/interface.js';
 export { SqliteVecStore } from './providers/vector-store/sqlite-vec.js';
 export { detectFormat, createConverter } from './providers/converters/index.js';
 export type { Converter, ConvertedDoc } from './providers/converters/interface.js';
+
+// LLM Providers (Phase 3)
+export { createLLMProvider } from './providers/llm/index.js';
+export type { LLMProvider } from './providers/llm/interface.js';
+
+// Summary generation (Phase 3)
+export { generateChunkSummaries, computePromptHash } from './core/ingest/summaries.js';
+export type { GenerateSummariesOptions, GenerateSummariesResult } from './core/ingest/summaries.js';
+export { reSummarize } from './core/ingest/re-summarize.js';
+export type { ReSummarizeOptions, ReSummarizeResult } from './core/ingest/re-summarize.js';
