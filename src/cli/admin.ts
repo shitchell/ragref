@@ -97,6 +97,37 @@ adminCommand
     }
   });
 
+adminCommand
+  .command('re-embed')
+  .description('Re-embed all entities with a specified embedding provider')
+  .option('--provider <name>', 'Embedding provider name', 'local')
+  .option('--collection <name>', 'Only re-embed documents/chunks in this collection')
+  .action(async (opts: {
+    provider: string;
+    collection?: string;
+  }) => {
+    ensureDb();
+
+    const { reEmbed } = await import('../core/admin/re-embed.js');
+    const result = await reEmbed({
+      embeddingProvider: opts.provider,
+      collectionName: opts.collection,
+    });
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log('Re-embed complete:');
+      console.log(`  documents: ${result.documents}`);
+      console.log(`  chunks: ${result.chunks}`);
+      console.log(`  refs: ${result.refs}`);
+      console.log(`  examples: ${result.examples}`);
+      if (result.failed > 0) {
+        console.log(`  failed: ${result.failed}`);
+      }
+    }
+  });
+
 // ── Version management ────────────────────────────────────────────
 
 const versionCommand = adminCommand
