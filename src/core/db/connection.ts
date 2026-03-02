@@ -3,6 +3,7 @@ import * as sqliteVec from 'sqlite-vec';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getSchemaStatements, SCHEMA_VERSION } from './schema.js';
+import { runMigrations } from './migrate.js';
 
 let _db: Database.Database | null = null;
 
@@ -30,7 +31,12 @@ export function createDatabase(
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 
-  // Create schema
+  // Run any pending migrations on existing databases (v1→v2, etc.)
+  // Must run BEFORE DDL so ALTER TABLE applies to old schema, and before
+  // schema_version is bumped (which would cause the migration to skip).
+  runMigrations(db);
+
+  // Create schema (IF NOT EXISTS — safe for both fresh and migrated DBs)
   const statements = getSchemaStatements(options.dimensions);
   const transaction = db.transaction(() => {
     for (const sql of statements) {

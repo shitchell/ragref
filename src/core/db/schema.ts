@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /**
  * Generate all DDL statements for the ragref database.
@@ -44,6 +44,7 @@ export function getSchemaStatements(dimensions: number): string[] {
     `CREATE TABLE IF NOT EXISTS document_versions (
       document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
       version TEXT NOT NULL,
+      version_scheme TEXT NOT NULL DEFAULT 'semver',
       PRIMARY KEY (document_id, version)
     )`,
 
@@ -98,6 +99,21 @@ export function getSchemaStatements(dimensions: number): string[] {
       example_id TEXT NOT NULL REFERENCES examples(id) ON DELETE CASCADE,
       tag TEXT NOT NULL,
       PRIMARY KEY (example_id, tag)
+    )`,
+
+    // -- Entity version tables (matching *_tags pattern)
+    `CREATE TABLE IF NOT EXISTS ref_versions (
+      ref_id TEXT NOT NULL REFERENCES refs(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      version_scheme TEXT NOT NULL DEFAULT 'semver',
+      PRIMARY KEY (ref_id, version)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS example_versions (
+      example_id TEXT NOT NULL REFERENCES examples(id) ON DELETE CASCADE,
+      version TEXT NOT NULL,
+      version_scheme TEXT NOT NULL DEFAULT 'semver',
+      PRIMARY KEY (example_id, version)
     )`,
 
     // -- Unified graph edges
