@@ -56,6 +56,7 @@ export const searchCommand = new Command('search')
       tagFilter: opts.tags,
       summariesConfig: config.summaries,
       summaryProfile,
+      queryVersion: opts.version,
     });
 
     console.log(formatSearchResults(results, globals.verbose, globals.jsonOutput));

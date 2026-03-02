@@ -37,6 +37,14 @@ export type { EdgeEntity, CreateEdgeOptions, RelatedEntity } from './core/graph/
 // Links (Phase 2)
 export { extractAndStoreLinks, resolveAnchors } from './core/ingest/links.js';
 
+// Version scoring (Phase 4)
+export { classifyVersionRelation, computeVersionMultiplier, getStrategy, registerStrategy, listStrategies } from './core/search/version.js';
+export type { VersionStrategy, VersionRelation, StoredVersion } from './core/search/version.js';
+
+// Admin versions (Phase 4)
+export { addVersion, removeVersion, listVersions, setVersionScheme } from './core/admin/versions.js';
+export type { VersionRow, SetSchemeResult } from './core/admin/versions.js';
+
 // Providers
 export { createEmbeddingProvider } from './providers/embeddings/index.js';
 export type { EmbeddingProvider } from './providers/embeddings/interface.js';

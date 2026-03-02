@@ -4,6 +4,7 @@ import { vectorSearch } from './semantic.js';
 import { keywordScore } from './keyword.js';
 import { computeScore } from './scoring.js';
 import { getPreview } from './preview.js';
+import { computeVersionMultiplier, type StoredVersion } from './version.js';
 import { detectEntityType } from '../../types/ids.js';
 import type { SearchConfig, DisplayConfig, SummaryProfileConfig } from '../../config/schema.js';
 import type Database from 'better-sqlite3';
@@ -26,6 +27,30 @@ function computeLinkBoost(
     searchConfig.link_boost_factor,
     row.c * (searchConfig.link_boost_factor / 5),
   );
+}
+
+/**
+ * Fetch all stored versions for a given entity.
+ * For chunks, pass the parent document_id — chunks inherit doc versions.
+ */
+function getEntityVersions(
+  db: Database.Database,
+  entityId: string,
+  entityType: 'doc' | 'chunk' | 'ref' | 'example',
+): StoredVersion[] {
+  const tableMap: Record<string, { table: string; idCol: string }> = {
+    doc: { table: 'document_versions', idCol: 'document_id' },
+    chunk: { table: 'document_versions', idCol: 'document_id' },
+    ref: { table: 'ref_versions', idCol: 'ref_id' },
+    example: { table: 'example_versions', idCol: 'example_id' },
+  };
+  const mapping = tableMap[entityType];
+  if (mapping === undefined) return [];
+  return db
+    .prepare(
+      `SELECT version, version_scheme AS scheme FROM ${mapping.table} WHERE ${mapping.idCol} = ?`,
+    )
+    .all(entityId) as StoredVersion[];
 }
 
 export type EntityTypeFilter = 'doc' | 'chunk' | 'ref' | 'example' | 'all';
@@ -58,6 +83,7 @@ export interface HybridSearchOptions {
   collectionFilter?: string;
   typeFilter?: EntityTypeFilter;
   tagFilter?: string[];
+  queryVersion?: string;
   summariesConfig?: { lazy_on_search: boolean };
   summaryProfile?: SummaryProfileConfig;
 }
@@ -163,11 +189,14 @@ export async function hybridSearch(
     }
 
     const kwScore = keywordScore(query, { title: doc.title, content: doc.content, tags }, searchConfig);
+    const storedVersions = getEntityVersions(db, doc.id, 'doc');
+    const versionMult = computeVersionMultiplier(options.queryVersion, storedVersions, searchConfig);
     const baseScore = computeScore({
       distance: vr.distance,
       keywordScore: kwScore,
       isChunk: false,
       searchConfig,
+      versionMultiplier: versionMult,
     });
 
     // Only apply link boost when base score exceeds minimum threshold
@@ -179,6 +208,7 @@ export async function hybridSearch(
       keywordScore: kwScore,
       isChunk: false,
       searchConfig,
+      versionMultiplier: versionMult,
       linkBoost,
     });
 
@@ -241,11 +271,15 @@ export async function hybridSearch(
       { title: chunkTitle, content: chunk.content, tags },
       searchConfig,
     );
+    // Chunks inherit versions from their parent document
+    const storedVersions = getEntityVersions(db, chunk.document_id, 'chunk');
+    const versionMult = computeVersionMultiplier(options.queryVersion, storedVersions, searchConfig);
     const baseScore = computeScore({
       distance: vr.distance,
       keywordScore: kwScore,
       isChunk: true,
       searchConfig,
+      versionMultiplier: versionMult,
     });
 
     // Link boost: check chunk first, then fall back to parent document.
@@ -262,6 +296,7 @@ export async function hybridSearch(
       keywordScore: kwScore,
       isChunk: true,
       searchConfig,
+      versionMultiplier: versionMult,
       linkBoost,
     });
 
@@ -350,11 +385,14 @@ export async function hybridSearch(
       { title: ref.title, content: ref.content, tags },
       searchConfig,
     );
+    const refVersions = getEntityVersions(db, ref.id, 'ref');
+    const versionMult = computeVersionMultiplier(options.queryVersion, refVersions, searchConfig);
     const baseScore = computeScore({
       distance: vr.distance,
       keywordScore: kwScore,
       isChunk: false,
       searchConfig,
+      versionMultiplier: versionMult,
     });
 
     // Link boost for refs
@@ -366,6 +404,7 @@ export async function hybridSearch(
       keywordScore: kwScore,
       isChunk: false,
       searchConfig,
+      versionMultiplier: versionMult,
       linkBoost,
     });
 
@@ -409,11 +448,14 @@ export async function hybridSearch(
       { title: example.title, content: example.content, tags },
       searchConfig,
     );
+    const exVersions = getEntityVersions(db, example.id, 'example');
+    const versionMult = computeVersionMultiplier(options.queryVersion, exVersions, searchConfig);
     const baseScore = computeScore({
       distance: vr.distance,
       keywordScore: kwScore,
       isChunk: false,
       searchConfig,
+      versionMultiplier: versionMult,
     });
 
     // Link boost for examples
@@ -425,6 +467,7 @@ export async function hybridSearch(
       keywordScore: kwScore,
       isChunk: false,
       searchConfig,
+      versionMultiplier: versionMult,
       linkBoost,
     });
 
