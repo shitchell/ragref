@@ -150,6 +150,52 @@ export function getCollectionInfo(name: string): CollectionInfo | null {
   };
 }
 
+// ── Profile drift detection ──────────────────────────────────────
+
+export interface DriftResult {
+  collectionName: string;
+  drifted: boolean;
+  storedHash: string | null;
+  currentHash: string;
+  storedProfileName: string | null;
+}
+
+interface CollectionProfileRow {
+  profile_name: string | null;
+  profile_hash: string | null;
+}
+
+/**
+ * Detect whether a collection's stored profile hash differs from the
+ * current profile hash.  Throws if the collection does not exist.
+ */
+export function detectProfileDrift(
+  collectionName: string,
+  currentProfileHash: string,
+): DriftResult {
+  const db = getDatabase();
+
+  const row = db
+    .prepare(
+      `SELECT profile_name, profile_hash
+       FROM collections
+       WHERE name = ?`,
+    )
+    .get(collectionName) as CollectionProfileRow | undefined;
+
+  if (row === undefined) {
+    throw new Error(`Collection "${collectionName}" not found`);
+  }
+
+  return {
+    collectionName,
+    drifted: row.profile_hash !== currentProfileHash,
+    storedHash: row.profile_hash,
+    currentHash: currentProfileHash,
+    storedProfileName: row.profile_name,
+  };
+}
+
 // ── Prune ─────────────────────────────────────────────────────────
 
 export interface PruneOptions {

@@ -3,7 +3,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createDatabase, closeDatabase } from '../../db/connection.js';
 import { ingestDirectory } from '../../ingest/pipeline.js';
 import { ProfileSchema } from '../../../config/schema.js';
-import { listCollections, getCollectionInfo, pruneCollection } from '../collections.js';
+import { listCollections, getCollectionInfo, pruneCollection, detectProfileDrift } from '../collections.js';
+import { hashProfile } from '../../../config/profiles.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -217,4 +218,85 @@ describe('admin collection management', () => {
     expect(info!.documentCount).toBe(2);
     expect(info!.chunkCount).toBe(2);
   }, 60_000);
+
+  // ── detectProfileDrift ──────────────────────────────────────────
+
+  it('reports no drift when profile hash matches', async () => {
+    const docsDir = path.join(tmpDir, 'drift-match');
+    fs.mkdirSync(docsDir);
+    fs.writeFileSync(path.join(docsDir, 'a.md'), '# A\n\nContent A.');
+
+    const profile = ProfileSchema.parse({ chunking: { strategy: 'single' } });
+    await ingestDirectory({
+      docsDir,
+      collectionName: 'drift-match-col',
+      profile,
+    });
+
+    // Use the same profile hash that was stored during ingest
+    const info = getCollectionInfo('drift-match-col');
+    expect(info).not.toBeNull();
+    const currentHash = info!.profileHash!;
+
+    const result = detectProfileDrift('drift-match-col', currentHash);
+    expect(result.drifted).toBe(false);
+    expect(result.collectionName).toBe('drift-match-col');
+    expect(result.storedHash).toBe(currentHash);
+    expect(result.currentHash).toBe(currentHash);
+  }, 60_000);
+
+  it('reports drift when profile hash differs', async () => {
+    const docsDir = path.join(tmpDir, 'drift-differ');
+    fs.mkdirSync(docsDir);
+    fs.writeFileSync(path.join(docsDir, 'a.md'), '# A\n\nContent A.');
+
+    const profile = ProfileSchema.parse({ chunking: { strategy: 'single' } });
+    await ingestDirectory({
+      docsDir,
+      collectionName: 'drift-differ-col',
+      profile,
+    });
+
+    // Hash a different profile to simulate config change
+    const differentProfile = ProfileSchema.parse({
+      chunking: { strategy: 'single', maxTokens: 9999 },
+    });
+    const differentHash = hashProfile(differentProfile);
+
+    const result = detectProfileDrift('drift-differ-col', differentHash);
+    expect(result.drifted).toBe(true);
+    expect(result.storedHash).not.toBe(differentHash);
+    expect(result.currentHash).toBe(differentHash);
+  }, 60_000);
+
+  it('reports drift when collection has no stored hash', async () => {
+    const docsDir = path.join(tmpDir, 'drift-null');
+    fs.mkdirSync(docsDir);
+    fs.writeFileSync(path.join(docsDir, 'a.md'), '# A\n\nContent A.');
+
+    const profile = ProfileSchema.parse({ chunking: { strategy: 'single' } });
+    await ingestDirectory({
+      docsDir,
+      collectionName: 'drift-null-col',
+      profile,
+    });
+
+    // Manually set a profile name but null out the stored hash
+    const { getDatabase } = await import('../../db/connection.js');
+    const db = getDatabase();
+    db.prepare(
+      'UPDATE collections SET profile_name = ?, profile_hash = NULL WHERE name = ?',
+    ).run('test-profile', 'drift-null-col');
+
+    const result = detectProfileDrift('drift-null-col', hashProfile(profile));
+    expect(result.drifted).toBe(true);
+    expect(result.storedHash).toBeNull();
+    expect(result.storedProfileName).toBe('test-profile');
+  }, 60_000);
+
+  it('throws for nonexistent collection', () => {
+    expect(() => detectProfileDrift('no-such-col', 'abc123')).toThrow(
+      'Collection "no-such-col" not found',
+    );
+  });
 });

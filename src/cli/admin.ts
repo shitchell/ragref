@@ -220,6 +220,42 @@ collectionCommand
     }
   });
 
+collectionCommand
+  .command('drift')
+  .argument('<name>', 'Collection name')
+  .option('--profile <profile>', 'Profile name to compare against')
+  .description('Detect if a collection\'s ingestion profile has drifted from the current config')
+  .action(async (name: string, opts: { profile?: string }) => {
+    ensureDb();
+    const config = globals.config;
+    if (config === null) throw new Error('Config not loaded');
+
+    const { resolveProfile, hashProfile } = await import('../config/profiles.js');
+    const { profileHash } = resolveProfile(config, {
+      profileName: opts.profile,
+      collectionName: name,
+    });
+
+    const { detectProfileDrift } = await import('../core/admin/collections.js');
+    const result = detectProfileDrift(name, profileHash);
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      if (result.drifted) {
+        console.log('DRIFT DETECTED');
+        if (!globals.quiet) {
+          console.log(`  Collection:    ${result.collectionName}`);
+          console.log(`  Stored hash:   ${result.storedHash ?? '(none)'}`);
+          console.log(`  Current hash:  ${result.currentHash}`);
+          console.log(`  Stored profile: ${result.storedProfileName ?? '(none)'}`);
+        }
+      } else {
+        console.log('No drift detected');
+      }
+    }
+  });
+
 // ── Version management ────────────────────────────────────────────
 
 const versionCommand = adminCommand
