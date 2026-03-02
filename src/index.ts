@@ -4,7 +4,7 @@
 export * from './types/index.js';
 
 // Config
-export { loadConfig, resolveConfig, resolvePath } from './config/loader.js';
+export { loadConfig, resolveConfig, resolvePath, writeConfig } from './config/loader.js';
 export { resolveProfile, hashProfile } from './config/profiles.js';
 export type { RagrefConfig, Profile, SearchConfig, DisplayConfig, ChunkingConfig } from './config/schema.js';
 export { DEFAULT_CONFIG } from './config/defaults.js';
@@ -44,6 +44,18 @@ export type { VersionStrategy, VersionRelation, StoredVersion } from './core/sea
 // Admin versions (Phase 4)
 export { addVersion, removeVersion, listVersions, setVersionScheme } from './core/admin/versions.js';
 export type { VersionRow, SetSchemeResult } from './core/admin/versions.js';
+
+// Admin re-embed (Phase 4)
+export { reEmbed } from './core/admin/re-embed.js';
+export type { ReEmbedOptions, ReEmbedResult } from './core/admin/re-embed.js';
+
+// Admin collections (Phase 4)
+export { listCollections, getCollectionInfo, pruneCollection, detectProfileDrift } from './core/admin/collections.js';
+export type { CollectionSummary, CollectionInfo, PruneResult, PruneOptions, DriftResult } from './core/admin/collections.js';
+
+// Config utilities (Phase 4)
+export { getConfigValue, formatConfigValue, listProfiles } from './cli/config.js';
+export type { ProfileSummary } from './cli/config.js';
 
 // Providers
 export { createEmbeddingProvider } from './providers/embeddings/index.js';
