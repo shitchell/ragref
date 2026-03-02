@@ -234,7 +234,7 @@ export async function ingestFile(options: IngestFileOptions): Promise<IngestFile
 export async function ingestDirectory(
   options: IngestDirectoryOptions,
 ): Promise<IngestDirectoryResult> {
-  const pattern = options.glob ?? '**/*.{md,txt,html,pdf}';
+  const pattern = options.glob ?? '**/*.{md,txt,html,htm,pdf}';
   const files = await globby(pattern, { cwd: options.docsDir, absolute: true });
 
   ensureCollection(options.collectionName, null, null);

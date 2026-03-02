@@ -18,6 +18,10 @@ describe('detectFormat', () => {
     expect(detectFormat('page.html')).toBe('html');
   });
 
+  it('detects .htm as html', () => {
+    expect(detectFormat('page.htm')).toBe('html');
+  });
+
   it('detects .pdf as pdf', () => {
     expect(detectFormat('manual.pdf')).toBe('pdf');
   });
