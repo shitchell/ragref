@@ -1,5 +1,7 @@
 // src/core/admin/collections.ts
 import { getDatabase } from '../db/connection.js';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 // ── Public interfaces ──────────────────────────────────────────────
 
@@ -145,5 +147,73 @@ export function getCollectionInfo(name: string): CollectionInfo | null {
     formats: formatRows.map((r) => r.value),
     versions: versionRows.map((r) => r.value),
     tags: tagRows.map((r) => r.value),
+  };
+}
+
+// ── Prune ─────────────────────────────────────────────────────────
+
+export interface PruneOptions {
+  dryRun?: boolean;
+}
+
+export interface PruneResult {
+  pruned: number;
+  remaining: number;
+  prunedPaths: string[];
+}
+
+interface DocPathRow {
+  id: string;
+  source_path: string;
+}
+
+/**
+ * Remove documents whose source files no longer exist on disk.
+ *
+ * Resolves each document's `source_path` relative to `docsDir` and checks
+ * whether the file still exists. Documents referencing missing files are
+ * deleted (CASCADE handles chunks, tags, versions, embeddings).
+ *
+ * With `dryRun: true`, reports what would be pruned without deleting.
+ */
+export function pruneCollection(
+  collectionName: string,
+  docsDir: string,
+  options?: PruneOptions,
+): PruneResult {
+  const db = getDatabase();
+  const dryRun = options?.dryRun ?? false;
+
+  // Get all documents in this collection
+  const docs = db
+    .prepare(
+      `SELECT id, source_path FROM documents WHERE collection_name = ?`,
+    )
+    .all(collectionName) as DocPathRow[];
+
+  // Identify documents whose source files are missing
+  const missing: { id: string; sourcePath: string }[] = [];
+  for (const doc of docs) {
+    const resolved = path.resolve(docsDir, doc.source_path);
+    if (!fs.existsSync(resolved)) {
+      missing.push({ id: doc.id, sourcePath: doc.source_path });
+    }
+  }
+
+  // Delete in a transaction (unless dry run)
+  if (!dryRun && missing.length > 0) {
+    const deleteDoc = db.prepare('DELETE FROM documents WHERE id = ?');
+    const deleteTx = db.transaction(() => {
+      for (const doc of missing) {
+        deleteDoc.run(doc.id);
+      }
+    });
+    deleteTx();
+  }
+
+  return {
+    pruned: missing.length,
+    remaining: docs.length - missing.length,
+    prunedPaths: missing.map((d) => d.sourcePath),
   };
 }

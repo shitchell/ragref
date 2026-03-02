@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createDatabase, closeDatabase } from '../../db/connection.js';
 import { ingestDirectory } from '../../ingest/pipeline.js';
 import { ProfileSchema } from '../../../config/schema.js';
-import { listCollections, getCollectionInfo } from '../collections.js';
+import { listCollections, getCollectionInfo, pruneCollection } from '../collections.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -135,5 +135,86 @@ describe('admin collection management', () => {
     const info = getCollectionInfo('multi-ver-col');
     expect(info).not.toBeNull();
     expect(info!.versions.sort()).toEqual(['1.0.0', '2.0.0']);
+  }, 60_000);
+
+  // ── pruneCollection ─────────────────────────────────────────────
+
+  it('removes documents whose source files no longer exist', async () => {
+    const docsDir = path.join(tmpDir, 'prune-docs');
+    fs.mkdirSync(docsDir);
+    fs.writeFileSync(path.join(docsDir, 'keep.md'), '# Keep\n\nKeep this file.');
+    fs.writeFileSync(path.join(docsDir, 'stale.md'), '# Stale\n\nStale content.');
+
+    const profile = ProfileSchema.parse({ chunking: { strategy: 'single' } });
+    await ingestDirectory({
+      docsDir,
+      collectionName: 'prune-col',
+      profile,
+    });
+
+    // Verify both docs exist
+    const infoBefore = getCollectionInfo('prune-col');
+    expect(infoBefore!.documentCount).toBe(2);
+
+    // Delete one source file
+    fs.unlinkSync(path.join(docsDir, 'stale.md'));
+
+    // Prune
+    const result = pruneCollection('prune-col', docsDir);
+    expect(result.pruned).toBe(1);
+    expect(result.remaining).toBe(1);
+    expect(result.prunedPaths).toEqual(['stale.md']);
+
+    // Verify DB state
+    const infoAfter = getCollectionInfo('prune-col');
+    expect(infoAfter!.documentCount).toBe(1);
+    expect(infoAfter!.chunkCount).toBe(1);
+  }, 60_000);
+
+  it('returns zero when all files still exist', async () => {
+    const docsDir = path.join(tmpDir, 'prune-noop');
+    fs.mkdirSync(docsDir);
+    fs.writeFileSync(path.join(docsDir, 'a.md'), '# A\n\nContent A.');
+    fs.writeFileSync(path.join(docsDir, 'b.md'), '# B\n\nContent B.');
+
+    const profile = ProfileSchema.parse({ chunking: { strategy: 'single' } });
+    await ingestDirectory({
+      docsDir,
+      collectionName: 'prune-noop-col',
+      profile,
+    });
+
+    const result = pruneCollection('prune-noop-col', docsDir);
+    expect(result.pruned).toBe(0);
+    expect(result.remaining).toBe(2);
+    expect(result.prunedPaths).toEqual([]);
+  }, 60_000);
+
+  it('dry run reports but does not delete', async () => {
+    const docsDir = path.join(tmpDir, 'prune-dry');
+    fs.mkdirSync(docsDir);
+    fs.writeFileSync(path.join(docsDir, 'alive.md'), '# Alive\n\nAlive content.');
+    fs.writeFileSync(path.join(docsDir, 'ghost.md'), '# Ghost\n\nGhost content.');
+
+    const profile = ProfileSchema.parse({ chunking: { strategy: 'single' } });
+    await ingestDirectory({
+      docsDir,
+      collectionName: 'prune-dry-col',
+      profile,
+    });
+
+    // Delete one source file
+    fs.unlinkSync(path.join(docsDir, 'ghost.md'));
+
+    // Dry run
+    const result = pruneCollection('prune-dry-col', docsDir, { dryRun: true });
+    expect(result.pruned).toBe(1);
+    expect(result.remaining).toBe(1);
+    expect(result.prunedPaths).toEqual(['ghost.md']);
+
+    // DB should be unchanged
+    const info = getCollectionInfo('prune-dry-col');
+    expect(info!.documentCount).toBe(2);
+    expect(info!.chunkCount).toBe(2);
   }, 60_000);
 });

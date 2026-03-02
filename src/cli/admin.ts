@@ -190,6 +190,36 @@ collectionCommand
     }
   });
 
+collectionCommand
+  .command('prune')
+  .argument('<name>', 'Collection name')
+  .requiredOption('--docs-dir <path>', 'Root directory where source files were ingested from')
+  .option('--dry-run', 'Report what would be pruned without deleting')
+  .description('Remove documents whose source files no longer exist on disk')
+  .action(async (name: string, opts: { docsDir: string; dryRun?: boolean }) => {
+    ensureDb();
+    const { pruneCollection } = await import('../core/admin/collections.js');
+    const resolvedDocsDir = resolvePath(opts.docsDir);
+    const result = pruneCollection(name, resolvedDocsDir, {
+      dryRun: opts.dryRun,
+    });
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      if (opts.dryRun === true) {
+        console.log(`Dry run — would prune ${result.pruned} document(s), ${result.remaining} remaining.`);
+      } else {
+        console.log(`Pruned ${result.pruned} document(s), ${result.remaining} remaining.`);
+      }
+      if (result.prunedPaths.length > 0 && !globals.quiet) {
+        for (const p of result.prunedPaths) {
+          console.log(`  - ${p}`);
+        }
+      }
+    }
+  });
+
 // ── Version management ────────────────────────────────────────────
 
 const versionCommand = adminCommand
