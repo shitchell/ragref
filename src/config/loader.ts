@@ -167,6 +167,14 @@ export function resolveConfig(options: {
 }
 
 /**
+ * Write a config object to a YAML file.
+ */
+export function writeConfig(configPath: string, config: Record<string, unknown>): void {
+  const yamlStr = yaml.dump(config, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false });
+  fs.writeFileSync(configPath, yamlStr, 'utf-8');
+}
+
+/**
  * Get the default config directory path.
  */
 export function getConfigDir(): string {

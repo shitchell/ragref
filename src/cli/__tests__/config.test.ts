@@ -1,7 +1,11 @@
 // src/cli/__tests__/config.test.ts
-import { describe, it, expect } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DEFAULT_CONFIG } from '../../config/defaults.js';
-import { getConfigValue, formatConfigValue } from '../config.js';
+import { loadConfig } from '../../config/loader.js';
+import { getConfigValue, formatConfigValue, setConfigValue, resetConfigValue } from '../config.js';
 
 describe('getConfigValue', () => {
   it('gets a top-level key (search)', () => {
@@ -48,5 +52,71 @@ describe('formatConfigValue', () => {
 
     const arr = [1, 2, 3];
     expect(formatConfigValue(arr)).toBe(JSON.stringify(arr, null, 2));
+  });
+});
+
+describe('config set', () => {
+  let tmpDir: string;
+  let configPath: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragref-config-set-'));
+    configPath = path.join(tmpDir, 'config.yaml');
+    // Write a minimal config so loadConfig can read it
+    fs.writeFileSync(configPath, '', 'utf-8');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('sets a numeric value', () => {
+    // Default sigmoid_steepness is 6.0; set it to 8.0
+    setConfigValue(configPath, 'search.sigmoid_steepness', '8.0');
+    const config = loadConfig(configPath);
+    expect(config.search.sigmoid_steepness).toBe(8.0);
+  });
+
+  it('sets a boolean value', () => {
+    // Default summaries.lazy_on_search is false; set to true
+    setConfigValue(configPath, 'summaries.lazy_on_search', 'true');
+    const config = loadConfig(configPath);
+    expect(config.summaries.lazy_on_search).toBe(true);
+  });
+
+  it('sets a string value', () => {
+    setConfigValue(configPath, 'database.path', '/tmp/custom.db');
+    const config = loadConfig(configPath);
+    expect(config.database.path).toBe('/tmp/custom.db');
+  });
+
+  it('rejects unknown key paths', () => {
+    expect(() => setConfigValue(configPath, 'nonexistent.key', 'value')).toThrow();
+  });
+});
+
+describe('config reset', () => {
+  let tmpDir: string;
+  let configPath: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragref-config-reset-'));
+    configPath = path.join(tmpDir, 'config.yaml');
+    fs.writeFileSync(configPath, '', 'utf-8');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('resets a value to schema default', () => {
+    // Set sigmoid_steepness to 99, then reset it back to default (6.0)
+    setConfigValue(configPath, 'search.sigmoid_steepness', '99');
+    const modified = loadConfig(configPath);
+    expect(modified.search.sigmoid_steepness).toBe(99);
+
+    resetConfigValue(configPath, 'search.sigmoid_steepness');
+    const reset = loadConfig(configPath);
+    expect(reset.search.sigmoid_steepness).toBe(6.0);
   });
 });
