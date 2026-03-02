@@ -2,8 +2,33 @@
 import { Command } from 'commander';
 import { globals } from './globals.js';
 import { loadConfig, resolvePath, writeConfig } from '../config/loader.js';
+import type { RagrefConfig } from '../config/schema.js';
 import { RagrefConfigSchema } from '../config/schema.js';
 import { DEFAULT_CONFIG } from '../config/defaults.js';
+
+// ── Profile listing ───────────────────────────────────────────────────
+
+export interface ProfileSummary {
+  name: string;
+  chunkingStrategy: string;
+  embeddingProvider: string;
+  embeddingModel: string;
+  summariesEnabled: boolean;
+}
+
+/**
+ * Extract a summary of each configured ingestion profile.
+ * Returns an empty array when no profiles are configured.
+ */
+export function listProfiles(config: RagrefConfig): ProfileSummary[] {
+  return Object.entries(config.profiles).map(([name, profile]) => ({
+    name,
+    chunkingStrategy: profile.chunking.strategy,
+    embeddingProvider: profile.embedding.provider,
+    embeddingModel: profile.embedding.model,
+    summariesEnabled: profile.summaries.enabled,
+  }));
+}
 
 /**
  * Traverse a config object using a dot-separated key path.
@@ -183,5 +208,36 @@ configCommand
     } catch (err) {
       console.error(err instanceof Error ? err.message : String(err));
       process.exitCode = 1;
+    }
+  });
+
+configCommand
+  .command('profiles')
+  .description('List all configured ingestion profiles')
+  .action(() => {
+    const config = globals.config;
+    if (config === null) {
+      console.error('Config not loaded');
+      process.exitCode = 1;
+      return;
+    }
+
+    const profiles = listProfiles(config);
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(profiles, null, 2));
+      return;
+    }
+
+    if (profiles.length === 0) {
+      console.log('No custom profiles configured. Using defaults.');
+      return;
+    }
+
+    for (const p of profiles) {
+      console.log(`${p.name}:`);
+      console.log(`  Chunking strategy: ${p.chunkingStrategy}`);
+      console.log(`  Embedding: ${p.embeddingProvider}/${p.embeddingModel}`);
+      console.log(`  Summaries: ${p.summariesEnabled ? 'enabled' : 'disabled'}`);
     }
   });

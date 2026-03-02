@@ -5,7 +5,8 @@ import * as path from 'node:path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { DEFAULT_CONFIG } from '../../config/defaults.js';
 import { loadConfig } from '../../config/loader.js';
-import { getConfigValue, formatConfigValue, setConfigValue, resetConfigValue } from '../config.js';
+import { getConfigValue, formatConfigValue, setConfigValue, resetConfigValue, listProfiles } from '../config.js';
+import type { RagrefConfig } from '../../config/schema.js';
 
 describe('getConfigValue', () => {
   it('gets a top-level key (search)', () => {
@@ -118,5 +119,58 @@ describe('config reset', () => {
     resetConfigValue(configPath, 'search.sigmoid_steepness');
     const reset = loadConfig(configPath);
     expect(reset.search.sigmoid_steepness).toBe(6.0);
+  });
+});
+
+describe('listProfiles', () => {
+  it('returns empty array when no profiles configured', () => {
+    const result = listProfiles(DEFAULT_CONFIG);
+    expect(result).toEqual([]);
+  });
+
+  it('returns profile summaries when profiles exist', () => {
+    const config: RagrefConfig = {
+      ...DEFAULT_CONFIG,
+      profiles: {
+        'as-docs': {
+          chunking: {
+            strategy: 'header',
+            header_split_levels: [2, 3],
+            delimiter_pattern: '^---+$',
+            min_chunk_tokens: 100,
+            max_chunk_tokens: 800,
+            fixed_chunk_tokens: 500,
+            fixed_overlap_tokens: 50,
+            max_chunking_depth: 3,
+            token_estimation: 'chars_div_4',
+          },
+          embedding: {
+            provider: 'ollama',
+            model: 'mxbai-embed-large-v1',
+          },
+          conversion: {
+            output_format: 'markdown',
+            strip_boilerplate: false,
+          },
+          summaries: {
+            enabled: true,
+            provider: 'anthropic',
+            model: 'claude-haiku-4-5-20251001',
+            prompt_template: 'Summarize: {content}',
+          },
+        },
+      },
+    };
+
+    const result = listProfiles(config);
+    expect(result).toEqual([
+      {
+        name: 'as-docs',
+        chunkingStrategy: 'header',
+        embeddingProvider: 'ollama',
+        embeddingModel: 'mxbai-embed-large-v1',
+        summariesEnabled: true,
+      },
+    ]);
   });
 });
