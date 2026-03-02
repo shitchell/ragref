@@ -128,6 +128,68 @@ adminCommand
     }
   });
 
+// ── Collection management ─────────────────────────────────────────
+
+const collectionCommand = adminCommand
+  .command('collection')
+  .description('Manage collections (list, info)');
+
+collectionCommand
+  .command('list')
+  .description('List all collections with document and chunk counts')
+  .action(async () => {
+    ensureDb();
+    const { listCollections } = await import('../core/admin/collections.js');
+    const collections = listCollections();
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(collections, null, 2));
+    } else {
+      if (collections.length === 0) {
+        console.log('No collections found.');
+      } else {
+        console.log('Collections:');
+        for (const c of collections) {
+          console.log(`  ${c.name}  (${c.documentCount} docs, ${c.chunkCount} chunks)`);
+        }
+      }
+    }
+  });
+
+collectionCommand
+  .command('info')
+  .argument('<name>', 'Collection name')
+  .description('Show detailed info for a collection')
+  .action(async (name: string) => {
+    ensureDb();
+    const { getCollectionInfo } = await import('../core/admin/collections.js');
+    const info = getCollectionInfo(name);
+
+    if (info === null) {
+      if (globals.jsonOutput) {
+        console.log('null');
+      } else {
+        console.error(`Collection "${name}" not found.`);
+      }
+      process.exitCode = 1;
+      return;
+    }
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(info, null, 2));
+    } else {
+      console.log(`Collection: ${info.name}`);
+      console.log(`  Documents:      ${info.documentCount}`);
+      console.log(`  Chunks:         ${info.chunkCount}`);
+      console.log(`  Content length: ${info.totalContentLength}`);
+      console.log(`  Formats:        ${info.formats.join(', ') || '(none)'}`);
+      console.log(`  Versions:       ${info.versions.join(', ') || '(none)'}`);
+      console.log(`  Tags:           ${info.tags.join(', ') || '(none)'}`);
+      console.log(`  Profile:        ${info.profileName ?? '(none)'}`);
+      console.log(`  Created:        ${info.createdAt}`);
+    }
+  });
+
 // ── Version management ────────────────────────────────────────────
 
 const versionCommand = adminCommand
