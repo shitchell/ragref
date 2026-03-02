@@ -51,3 +51,41 @@ adminCommand
       }
     }
   });
+
+adminCommand
+  .command('re-summarize')
+  .description('Re-generate chunk summaries')
+  .option('--collection <name>', 'Only re-summarize chunks in this collection')
+  .option('--prompt-changed-only', 'Only re-summarize where prompt template has changed')
+  .action(async (opts: {
+    collection?: string;
+    promptChangedOnly?: boolean;
+  }) => {
+    const config = globals.config;
+    if (config === null) throw new Error('Config not loaded');
+
+    const dbPath = resolvePath(config.database.path);
+    createDatabase(dbPath, { dimensions: 384 });
+
+    const { resolveProfile } = await import('../config/profiles.js');
+    const { profile } = resolveProfile(config, {
+      collectionName: opts.collection ?? 'default',
+    });
+
+    const { reSummarize } = await import('../core/ingest/re-summarize.js');
+    const result = await reSummarize({
+      summaryConfig: profile.summaries,
+      collectionName: opts.collection,
+      promptChangedOnly: opts.promptChangedOnly,
+    });
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(`Re-summarized: ${result.summarized} chunks`);
+      if (result.failed > 0) {
+        console.log(`Failed: ${result.failed} chunks`);
+      }
+      console.log(`Skipped: ${result.skipped} chunks`);
+    }
+  });

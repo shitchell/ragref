@@ -30,12 +30,12 @@ const registry: Record<string, ConverterFactory> = {
     return new MarkdownConverter();
   },
   html: async () => {
-    // Stub — Phase 3
-    throw new Error('HTML converter not yet implemented. Convert to markdown first.');
+    const { HtmlConverter } = await import('./html.js');
+    return new HtmlConverter();
   },
   pdf: async () => {
-    // Stub — Phase 3
-    throw new Error('PDF converter not yet implemented.');
+    const { PdfConverter } = await import('./pdf.js');
+    return new PdfConverter();
   },
 };
 

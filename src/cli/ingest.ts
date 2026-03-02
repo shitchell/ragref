@@ -61,6 +61,7 @@ export const ingestCommand = new Command('ingest')
       tags: opts.tags,
       version: opts.version,
       metadata,
+      generateSummaries: opts.generateSummaries,
       prune: opts.prune,
       dryRun: opts.dryRun,
     });
