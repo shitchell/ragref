@@ -4,6 +4,13 @@ import { globals } from './globals.js';
 import { createDatabase } from '../core/db/connection.js';
 import { resolvePath } from '../config/loader.js';
 
+function ensureDb(): void {
+  const config = globals.config;
+  if (config === null) throw new Error('Config not loaded');
+  const dbPath = resolvePath(config.database.path);
+  createDatabase(dbPath, { dimensions: 384 });
+}
+
 export const adminCommand = new Command('admin')
   .description('Database and system management');
 
@@ -87,5 +94,82 @@ adminCommand
         console.log(`Failed: ${result.failed} chunks`);
       }
       console.log(`Skipped: ${result.skipped} chunks`);
+    }
+  });
+
+// ── Version management ────────────────────────────────────────────
+
+const versionCommand = adminCommand
+  .command('version')
+  .description('Manage entity versions (works with DOC_*, REF_*, EXP_* IDs)');
+
+versionCommand
+  .command('list')
+  .argument('<entity-id>', 'Entity ID (DOC_*, REF_*, EXP_*)')
+  .description('List versions for an entity')
+  .action(async (entityId: string) => {
+    ensureDb();
+    const { listVersions } = await import('../core/admin/versions.js');
+    const versions = listVersions(entityId);
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(versions, null, 2));
+    } else {
+      if (versions.length === 0) {
+        console.log('No versions found.');
+      } else {
+        console.log(`Versions for ${entityId}:`);
+        for (const v of versions) {
+          console.log(`  ${v.version}  (${v.version_scheme})`);
+        }
+      }
+    }
+  });
+
+versionCommand
+  .command('add')
+  .argument('<entity-id>', 'Entity ID (DOC_*, REF_*, EXP_*)')
+  .argument('<version>', 'Version string')
+  .option('--scheme <scheme>', 'Version scheme', 'semver')
+  .description('Add a version to an entity')
+  .action(async (entityId: string, version: string, opts: { scheme: string }) => {
+    ensureDb();
+    const { addVersion } = await import('../core/admin/versions.js');
+    addVersion(entityId, version, opts.scheme);
+
+    if (!globals.quiet) {
+      console.log(`Added version ${version} (${opts.scheme}) to ${entityId}`);
+    }
+  });
+
+versionCommand
+  .command('remove')
+  .argument('<entity-id>', 'Entity ID (DOC_*, REF_*, EXP_*)')
+  .argument('<version>', 'Version to remove')
+  .description('Remove a version from an entity')
+  .action(async (entityId: string, version: string) => {
+    ensureDb();
+    const { removeVersion } = await import('../core/admin/versions.js');
+    removeVersion(entityId, version);
+
+    if (!globals.quiet) {
+      console.log(`Removed version ${version} from ${entityId}`);
+    }
+  });
+
+versionCommand
+  .command('set-scheme')
+  .argument('<collection>', 'Collection name')
+  .argument('<scheme>', 'New version scheme')
+  .description('Bulk-update version scheme for all documents in a collection')
+  .action(async (collection: string, scheme: string) => {
+    ensureDb();
+    const { setVersionScheme } = await import('../core/admin/versions.js');
+    const result = setVersionScheme(collection, scheme);
+
+    if (globals.jsonOutput) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      console.log(`Updated ${result.updated} version record(s) to scheme "${scheme}"`);
     }
   });
