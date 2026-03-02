@@ -143,6 +143,66 @@ describe('EXP entity CRUD', () => {
     expect(remainingTags.c).toBe(0);
   });
 
+  it('creates an example with versions stored in example_versions', async () => {
+    const example = await createExample({
+      title: 'Versioned Example',
+      content: 'await page.click("button");',
+      version: ['9.5.0', '9.6.0', '9.6.4'],
+    });
+
+    const { getDatabase } = await import('../../db/connection.js');
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT version, version_scheme FROM example_versions WHERE example_id = ? ORDER BY version',
+      )
+      .all(example.id) as Array<{ version: string; version_scheme: string }>;
+
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.version)).toEqual(['9.5.0', '9.6.0', '9.6.4']);
+    for (const row of rows) {
+      expect(row.version_scheme).toBe('semver');
+    }
+  });
+
+  it('creates an example with single version and custom scheme', async () => {
+    const example = await createExample({
+      title: 'Prefix Version Example',
+      content: 'some code',
+      version: 'v3',
+      versionScheme: 'prefix',
+    });
+
+    const { getDatabase } = await import('../../db/connection.js');
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT version, version_scheme FROM example_versions WHERE example_id = ?',
+      )
+      .all(example.id) as Array<{ version: string; version_scheme: string }>;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.version).toBe('v3');
+    expect(rows[0]!.version_scheme).toBe('prefix');
+  });
+
+  it('creates an example without versions (no rows in example_versions)', async () => {
+    const example = await createExample({
+      title: 'Unversioned Example',
+      content: 'code snippet',
+    });
+
+    const { getDatabase } = await import('../../db/connection.js');
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT COUNT(*) as c FROM example_versions WHERE example_id = ?',
+      )
+      .get(example.id) as { c: number };
+
+    expect(rows.c).toBe(0);
+  });
+
   it('preserves existing fields when partially updating', async () => {
     const created = await createExample({
       title: 'Original Title',

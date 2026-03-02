@@ -29,6 +29,8 @@ exampleCommand
   .option('--language <language>', 'Programming language', 'typescript')
   .option('--context <context>', 'Usage context or explanation')
   .option('--tags <tags>', 'Comma-separated tags')
+  .option('--version <ver>', 'Tag example with version (repeatable)', (val: string, prev: string[]) => [...prev, val], [] as string[])
+  .option('--version-scheme <scheme>', 'Version comparison scheme (semver, string, prefix)', 'semver')
   .option('--link-to <id>', 'Link new example to an existing entity')
   .action(async (opts: {
     title: string;
@@ -36,6 +38,8 @@ exampleCommand
     language: string;
     context?: string;
     tags?: string;
+    version: string[];
+    versionScheme: string;
     linkTo?: string;
   }) => {
     ensureDb();
@@ -45,6 +49,8 @@ exampleCommand
       language: opts.language,
       context: opts.context,
       tags: opts.tags?.split(',').map((t) => t.trim()),
+      version: opts.version.length > 0 ? opts.version : undefined,
+      versionScheme: opts.versionScheme,
     });
 
     if (globals.jsonOutput) {

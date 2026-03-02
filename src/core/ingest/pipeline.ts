@@ -18,7 +18,8 @@ export interface IngestFileOptions {
   docsDir: string;
   profile: Profile;
   tags?: string[];
-  version?: string;
+  version?: string | string[];
+  versionScheme?: string;
   metadata?: Record<string, unknown>;
   formatOverride?: string;
   generateSummaries?: boolean;
@@ -36,7 +37,8 @@ export interface IngestDirectoryOptions {
   profile: Profile;
   glob?: string;
   tags?: string[];
-  version?: string;
+  version?: string | string[];
+  versionScheme?: string;
   metadata?: Record<string, unknown>;
   formatOverride?: string;
   generateSummaries?: boolean;
@@ -160,11 +162,16 @@ export async function ingestFile(options: IngestFileOptions): Promise<IngestFile
       }
     }
 
-    // Insert version
-    if (options.version !== undefined) {
-      db.prepare(
-        'INSERT OR IGNORE INTO document_versions (document_id, version) VALUES (?, ?)',
-      ).run(docId, options.version);
+    // Insert versions
+    const versions = options.version !== undefined
+      ? (Array.isArray(options.version) ? options.version : [options.version])
+      : [];
+    const scheme = options.versionScheme ?? 'semver';
+    const insertVersion = db.prepare(
+      'INSERT OR IGNORE INTO document_versions (document_id, version, version_scheme) VALUES (?, ?, ?)',
+    );
+    for (const v of versions) {
+      insertVersion.run(docId, v, scheme);
     }
 
     // Insert chunks
@@ -255,6 +262,7 @@ export async function ingestDirectory(
         profile: options.profile,
         tags: options.tags,
         version: options.version,
+        versionScheme: options.versionScheme,
         metadata: options.metadata,
         formatOverride: options.formatOverride,
         generateSummaries: options.generateSummaries,

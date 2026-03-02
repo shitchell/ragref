@@ -12,6 +12,8 @@ export interface CreateExampleOptions {
   language?: string;
   context?: string;
   tags?: string[];
+  version?: string | string[];
+  versionScheme?: string;
 }
 
 export interface ExampleEntity {
@@ -91,6 +93,18 @@ export async function createExample(options: CreateExampleOptions): Promise<Exam
       for (const tag of tags) {
         insertTag.run(id, tag);
       }
+    }
+
+    // Insert versions
+    const versions = options.version !== undefined
+      ? (Array.isArray(options.version) ? options.version : [options.version])
+      : [];
+    const scheme = options.versionScheme ?? 'semver';
+    const insertVersion = db.prepare(
+      'INSERT OR IGNORE INTO example_versions (example_id, version, version_scheme) VALUES (?, ?, ?)',
+    );
+    for (const v of versions) {
+      insertVersion.run(id, v, scheme);
     }
   })();
 

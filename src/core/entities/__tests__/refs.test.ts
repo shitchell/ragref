@@ -147,6 +147,66 @@ describe('REF entity CRUD', () => {
     expect(remainingTags.c).toBe(0);
   });
 
+  it('creates a ref with versions stored in ref_versions', async () => {
+    const ref = await createRef({
+      title: 'Versioned Ref',
+      content: 'Applies to multiple AS versions.',
+      version: ['9.5.0', '9.6.0', '9.6.4'],
+    });
+
+    const { getDatabase } = await import('../../db/connection.js');
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT version, version_scheme FROM ref_versions WHERE ref_id = ? ORDER BY version',
+      )
+      .all(ref.id) as Array<{ version: string; version_scheme: string }>;
+
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.version)).toEqual(['9.5.0', '9.6.0', '9.6.4']);
+    for (const row of rows) {
+      expect(row.version_scheme).toBe('semver');
+    }
+  });
+
+  it('creates a ref with single version string', async () => {
+    const ref = await createRef({
+      title: 'Single Version Ref',
+      content: 'Only one version.',
+      version: '2.0.0',
+      versionScheme: 'string',
+    });
+
+    const { getDatabase } = await import('../../db/connection.js');
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT version, version_scheme FROM ref_versions WHERE ref_id = ?',
+      )
+      .all(ref.id) as Array<{ version: string; version_scheme: string }>;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.version).toBe('2.0.0');
+    expect(rows[0]!.version_scheme).toBe('string');
+  });
+
+  it('creates a ref without versions (no rows in ref_versions)', async () => {
+    const ref = await createRef({
+      title: 'Unversioned Ref',
+      content: 'No version tags.',
+    });
+
+    const { getDatabase } = await import('../../db/connection.js');
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT COUNT(*) as c FROM ref_versions WHERE ref_id = ?',
+      )
+      .get(ref.id) as { c: number };
+
+    expect(rows.c).toBe(0);
+  });
+
   it('preserves existing fields when partially updating', async () => {
     const created = await createRef({
       title: 'Original Title',

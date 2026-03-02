@@ -38,6 +38,8 @@ refCommand
     'Source type (tested|documented|observed|inferred|hearsay)',
     'inferred',
   )
+  .option('--version <ver>', 'Tag ref with version (repeatable)', (val: string, prev: string[]) => [...prev, val], [] as string[])
+  .option('--version-scheme <scheme>', 'Version comparison scheme (semver, string, prefix)', 'semver')
   .option('--link-to <id>', 'Link new ref to an existing entity')
   .action(async (opts: {
     title: string;
@@ -45,6 +47,8 @@ refCommand
     tags?: string;
     confidence: string;
     source: string;
+    version: string[];
+    versionScheme: string;
     linkTo?: string;
   }) => {
     ensureDb();
@@ -54,6 +58,8 @@ refCommand
       tags: opts.tags?.split(',').map((t) => t.trim()),
       confidence: opts.confidence as ConfidenceLevel,
       source: opts.source as SourceType,
+      version: opts.version.length > 0 ? opts.version : undefined,
+      versionScheme: opts.versionScheme,
     });
 
     if (globals.jsonOutput) {

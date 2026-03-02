@@ -84,4 +84,99 @@ describe('ingest pipeline conversion options', () => {
     expect(chunk).toBeDefined();
     expect(chunk!.content).toContain('**bold**');
   }, 30_000);
+
+  it('stores multiple versions when version is an array', async () => {
+    const docsDir = path.join(tmpDir, 'docs');
+    fs.mkdirSync(docsDir);
+    const filePath = path.join(docsDir, 'multi-ver.md');
+    fs.writeFileSync(filePath, '# Multi-version doc\nSome content.');
+
+    const profile = ProfileSchema.parse({
+      chunking: { strategy: 'single' },
+    });
+    const result = await ingestFile({
+      filePath,
+      collectionName: 'test-multi-ver',
+      docsDir,
+      profile,
+      version: ['9.5.0', '9.6.0', '9.6.4'],
+    });
+
+    expect(result.skipped).toBe(false);
+
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT version, version_scheme FROM document_versions WHERE document_id = ? ORDER BY version',
+      )
+      .all(result.documentId) as Array<{ version: string; version_scheme: string }>;
+
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.version)).toEqual(['9.5.0', '9.6.0', '9.6.4']);
+    // Default scheme is semver
+    for (const row of rows) {
+      expect(row.version_scheme).toBe('semver');
+    }
+  }, 30_000);
+
+  it('stores version with custom scheme', async () => {
+    const docsDir = path.join(tmpDir, 'docs');
+    fs.mkdirSync(docsDir);
+    const filePath = path.join(docsDir, 'prefix-ver.md');
+    fs.writeFileSync(filePath, '# Prefix version doc\nContent here.');
+
+    const profile = ProfileSchema.parse({
+      chunking: { strategy: 'single' },
+    });
+    const result = await ingestFile({
+      filePath,
+      collectionName: 'test-prefix-ver',
+      docsDir,
+      profile,
+      version: '2026-Q1',
+      versionScheme: 'string',
+    });
+
+    expect(result.skipped).toBe(false);
+
+    const db = getDatabase();
+    const row = db
+      .prepare(
+        'SELECT version, version_scheme FROM document_versions WHERE document_id = ?',
+      )
+      .get(result.documentId) as { version: string; version_scheme: string } | undefined;
+
+    expect(row).toBeDefined();
+    expect(row!.version).toBe('2026-Q1');
+    expect(row!.version_scheme).toBe('string');
+  }, 30_000);
+
+  it('stores single string version as one row', async () => {
+    const docsDir = path.join(tmpDir, 'docs');
+    fs.mkdirSync(docsDir);
+    const filePath = path.join(docsDir, 'single-ver.md');
+    fs.writeFileSync(filePath, '# Single version\nContent.');
+
+    const profile = ProfileSchema.parse({
+      chunking: { strategy: 'single' },
+    });
+    const result = await ingestFile({
+      filePath,
+      collectionName: 'test-single-ver',
+      docsDir,
+      profile,
+      version: '1.0.0',
+    });
+
+    const db = getDatabase();
+    const rows = db
+      .prepare(
+        'SELECT version, version_scheme FROM document_versions WHERE document_id = ?',
+      )
+      .all(result.documentId) as Array<{ version: string; version_scheme: string }>;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.version).toBe('1.0.0');
+    expect(rows[0]!.version_scheme).toBe('semver');
+  }, 30_000);
 });

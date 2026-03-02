@@ -12,7 +12,8 @@ export const ingestCommand = new Command('ingest')
   .requiredOption('--docs-dir <path>', 'Directory to ingest from')
   .option('--profile <name>', 'Ingestion profile name')
   .option('--glob <pattern>', 'File glob filter', '**/*.{md,txt,html,htm,pdf}')
-  .option('--version <ver>', 'Tag docs with this version')
+  .option('--version <ver>', 'Tag docs with version (repeatable)', (val: string, prev: string[]) => [...prev, val], [] as string[])
+  .option('--version-scheme <scheme>', 'Version comparison scheme (semver, string, prefix)', 'semver')
   .option('--tags <tags>', 'Comma-separated tags', (val: string) => val.split(','))
   .option('--metadata <json>', 'JSON metadata to apply')
   .option('--generate-summaries', 'Generate LLM summaries for chunks')
@@ -23,7 +24,8 @@ export const ingestCommand = new Command('ingest')
     docsDir: string;
     profile?: string;
     glob: string;
-    version?: string;
+    version: string[];
+    versionScheme: string;
     tags?: string[];
     metadata?: string;
     generateSummaries?: boolean;
@@ -59,7 +61,8 @@ export const ingestCommand = new Command('ingest')
       profile,
       glob: opts.glob,
       tags: opts.tags,
-      version: opts.version,
+      version: opts.version.length > 0 ? opts.version : undefined,
+      versionScheme: opts.versionScheme,
       metadata,
       generateSummaries: opts.generateSummaries,
       prune: opts.prune,
