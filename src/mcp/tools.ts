@@ -86,6 +86,167 @@ interface CountRow {
   count: number;
 }
 
+// ── Shared entity lookup ────────────────────────────────────────────
+
+/**
+ * Result of looking up an entity by ID.
+ * On success, `data` contains the fully-resolved entity object.
+ * On failure, `error` describes what went wrong.
+ */
+export type LookupEntityResult =
+  | { ok: true; entityType: 'doc' | 'chunk' | 'ref' | 'example'; data: Record<string, unknown> }
+  | { ok: false; error: string };
+
+/**
+ * Look up any entity by ID, returning its full data.
+ * Shared between the `show` MCP tool and the entity resource handler.
+ */
+export function lookupEntity(id: string): LookupEntityResult {
+  const entityType = detectEntityType(id);
+  if (entityType === null) {
+    return { ok: false, error: `Unknown entity type for ID: ${id}` };
+  }
+
+  const db = getDatabase();
+
+  switch (entityType) {
+    case 'doc': {
+      const row = db
+        .prepare('SELECT * FROM documents WHERE id = ?')
+        .get(id) as DocRow | undefined;
+      if (row === undefined) {
+        return { ok: false, error: `Document not found: ${id}` };
+      }
+      const tags = (
+        db
+          .prepare('SELECT tag FROM document_tags WHERE document_id = ? ORDER BY tag')
+          .all(id) as TagRow[]
+      ).map((r) => r.tag);
+      const versions = (
+        db
+          .prepare('SELECT version FROM document_versions WHERE document_id = ? ORDER BY version')
+          .all(id) as Array<{ version: string }>
+      ).map((r) => r.version);
+      return {
+        ok: true,
+        entityType,
+        data: {
+          id: row.id,
+          title: row.title,
+          content: row.content,
+          collectionName: row.collection_name,
+          sourcePath: row.source_path,
+          format: row.format,
+          contentHash: row.content_hash,
+          metadata: JSON.parse(row.metadata) as unknown,
+          tags,
+          versions,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        },
+      };
+    }
+
+    case 'chunk': {
+      const row = db
+        .prepare('SELECT * FROM chunks WHERE id = ?')
+        .get(id) as ChunkRow | undefined;
+      if (row === undefined) {
+        return { ok: false, error: `Chunk not found: ${id}` };
+      }
+      const tags = (
+        db
+          .prepare('SELECT tag FROM document_tags WHERE document_id = ? ORDER BY tag')
+          .all(row.document_id) as TagRow[]
+      ).map((r) => r.tag);
+      return {
+        ok: true,
+        entityType,
+        data: {
+          id: row.id,
+          documentId: row.document_id,
+          chunkIndex: row.chunk_index,
+          title: row.title,
+          content: row.content,
+          breadcrumb: row.breadcrumb,
+          summary: row.summary,
+          tokenEstimate: row.token_estimate,
+          tags,
+          createdAt: row.created_at,
+        },
+      };
+    }
+
+    case 'ref': {
+      const row = db
+        .prepare('SELECT * FROM refs WHERE id = ?')
+        .get(id) as RefRow | undefined;
+      if (row === undefined) {
+        return { ok: false, error: `Ref not found: ${id}` };
+      }
+      const tags = (
+        db
+          .prepare('SELECT tag FROM ref_tags WHERE ref_id = ? ORDER BY tag')
+          .all(id) as TagRow[]
+      ).map((r) => r.tag);
+      const versions = (
+        db
+          .prepare('SELECT version FROM ref_versions WHERE ref_id = ? ORDER BY version')
+          .all(id) as Array<{ version: string }>
+      ).map((r) => r.version);
+      return {
+        ok: true,
+        entityType,
+        data: {
+          id: row.id,
+          title: row.title,
+          content: row.content,
+          confidence: row.confidence,
+          source: row.source,
+          tags,
+          versions,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        },
+      };
+    }
+
+    case 'example': {
+      const row = db
+        .prepare('SELECT * FROM examples WHERE id = ?')
+        .get(id) as ExampleRow | undefined;
+      if (row === undefined) {
+        return { ok: false, error: `Example not found: ${id}` };
+      }
+      const tags = (
+        db
+          .prepare('SELECT tag FROM example_tags WHERE example_id = ? ORDER BY tag')
+          .all(id) as TagRow[]
+      ).map((r) => r.tag);
+      const versions = (
+        db
+          .prepare('SELECT version FROM example_versions WHERE example_id = ? ORDER BY version')
+          .all(id) as Array<{ version: string }>
+      ).map((r) => r.version);
+      return {
+        ok: true,
+        entityType,
+        data: {
+          id: row.id,
+          title: row.title,
+          content: row.content,
+          language: row.language,
+          context: row.context,
+          tags,
+          versions,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+        },
+      };
+    }
+  }
+}
+
 // ── Tool handlers ───────────────────────────────────────────────────
 
 /**
@@ -135,134 +296,11 @@ export async function handleSearch(
 export async function handleShow(
   params: { id: string },
 ): Promise<CallToolResult> {
-  const entityType = detectEntityType(params.id);
-  if (entityType === null) {
-    return errorResult(`Unknown entity type for ID: ${params.id}`);
+  const result = lookupEntity(params.id);
+  if (!result.ok) {
+    return errorResult(result.error);
   }
-
-  const db = getDatabase();
-
-  switch (entityType) {
-    case 'doc': {
-      const row = db
-        .prepare('SELECT * FROM documents WHERE id = ?')
-        .get(params.id) as DocRow | undefined;
-      if (row === undefined) {
-        return errorResult(`Document not found: ${params.id}`);
-      }
-      const tags = (
-        db
-          .prepare('SELECT tag FROM document_tags WHERE document_id = ? ORDER BY tag')
-          .all(params.id) as TagRow[]
-      ).map((r) => r.tag);
-      const versions = (
-        db
-          .prepare('SELECT version FROM document_versions WHERE document_id = ? ORDER BY version')
-          .all(params.id) as Array<{ version: string }>
-      ).map((r) => r.version);
-      return textResult({
-        id: row.id,
-        title: row.title,
-        content: row.content,
-        collectionName: row.collection_name,
-        sourcePath: row.source_path,
-        format: row.format,
-        contentHash: row.content_hash,
-        metadata: JSON.parse(row.metadata) as unknown,
-        tags,
-        versions,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      });
-    }
-
-    case 'chunk': {
-      const row = db
-        .prepare('SELECT * FROM chunks WHERE id = ?')
-        .get(params.id) as ChunkRow | undefined;
-      if (row === undefined) {
-        return errorResult(`Chunk not found: ${params.id}`);
-      }
-      // Inherit tags from parent document
-      const tags = (
-        db
-          .prepare('SELECT tag FROM document_tags WHERE document_id = ? ORDER BY tag')
-          .all(row.document_id) as TagRow[]
-      ).map((r) => r.tag);
-      return textResult({
-        id: row.id,
-        documentId: row.document_id,
-        chunkIndex: row.chunk_index,
-        title: row.title,
-        content: row.content,
-        breadcrumb: row.breadcrumb,
-        summary: row.summary,
-        tokenEstimate: row.token_estimate,
-        tags,
-        createdAt: row.created_at,
-      });
-    }
-
-    case 'ref': {
-      const row = db
-        .prepare('SELECT * FROM refs WHERE id = ?')
-        .get(params.id) as RefRow | undefined;
-      if (row === undefined) {
-        return errorResult(`Ref not found: ${params.id}`);
-      }
-      const tags = (
-        db
-          .prepare('SELECT tag FROM ref_tags WHERE ref_id = ? ORDER BY tag')
-          .all(params.id) as TagRow[]
-      ).map((r) => r.tag);
-      const versions = (
-        db
-          .prepare('SELECT version FROM ref_versions WHERE ref_id = ? ORDER BY version')
-          .all(params.id) as Array<{ version: string }>
-      ).map((r) => r.version);
-      return textResult({
-        id: row.id,
-        title: row.title,
-        content: row.content,
-        confidence: row.confidence,
-        source: row.source,
-        tags,
-        versions,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      });
-    }
-
-    case 'example': {
-      const row = db
-        .prepare('SELECT * FROM examples WHERE id = ?')
-        .get(params.id) as ExampleRow | undefined;
-      if (row === undefined) {
-        return errorResult(`Example not found: ${params.id}`);
-      }
-      const tags = (
-        db
-          .prepare('SELECT tag FROM example_tags WHERE example_id = ? ORDER BY tag')
-          .all(params.id) as TagRow[]
-      ).map((r) => r.tag);
-      const versions = (
-        db
-          .prepare('SELECT version FROM example_versions WHERE example_id = ? ORDER BY version')
-          .all(params.id) as Array<{ version: string }>
-      ).map((r) => r.version);
-      return textResult({
-        id: row.id,
-        title: row.title,
-        content: row.content,
-        language: row.language,
-        context: row.context,
-        tags,
-        versions,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      });
-    }
-  }
+  return textResult(result.data);
 }
 
 /**
