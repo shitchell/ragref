@@ -74,3 +74,28 @@ export { generateChunkSummaries, computePromptHash } from './core/ingest/summari
 export type { GenerateSummariesOptions, GenerateSummariesResult } from './core/ingest/summaries.js';
 export { reSummarize } from './core/ingest/re-summarize.js';
 export type { ReSummarizeOptions, ReSummarizeResult } from './core/ingest/re-summarize.js';
+
+// MCP Server (Phase 5)
+export { createRagrefMcpServer, SERVER_INSTRUCTIONS } from './mcp/server.js';
+export { registerReadTools, registerCrudTools } from './mcp/tools.js';
+export { registerResources } from './mcp/resources.js';
+export { registerPrompts } from './mcp/prompts.js';
+
+// MCP tool handlers
+export {
+  handleSearch, handleShow, handleRelated, handleCollections, handleStats,
+  handleRefAdd, handleRefSearch, handleExampleAdd, handleExampleSearch,
+  handleIngestFile, handleGraphLink,
+  lookupEntity,
+} from './mcp/tools.js';
+export type { LookupEntityResult } from './mcp/tools.js';
+
+// MCP resource handlers
+export { handleCollectionsList, handleCollectionDetail, handleEntityResource } from './mcp/resources.js';
+
+// MCP prompt handlers
+export { handleResearchPrompt, handleDocumentPatternPrompt, handleDocumentExamplePrompt } from './mcp/prompts.js';
+
+// MCP HTTP transport
+export { startHttpTransport } from './mcp/http.js';
+export type { HttpTransportOptions, HttpTransportHandle } from './mcp/http.js';
