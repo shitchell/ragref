@@ -79,6 +79,10 @@ export const SearchConfigSchema = z.object({
   version_partial: z.number().default(0.75),
   version_unversioned: z.number().default(0.70),
   version_disjoint: z.number().default(0.0),
+  entity_weight_doc: z.number().default(1.0),
+  entity_weight_chunk: z.number().default(1.0),
+  entity_weight_ref: z.number().default(1.15),
+  entity_weight_example: z.number().default(1.0),
   overfetch_multiplier: z.number().default(3),
   default_limit: z.number().default(10),
 });
