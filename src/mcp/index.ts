@@ -5,6 +5,7 @@ import { createDatabase } from '../core/db/connection.js';
 import { createRagrefMcpServer } from './server.js';
 import { registerReadTools, registerCrudTools } from './tools.js';
 import { registerResources } from './resources.js';
+import { registerPrompts } from './prompts.js';
 
 // Parse minimal CLI args
 const args = process.argv.slice(2);
@@ -32,7 +33,8 @@ registerReadTools(server, config);
 registerCrudTools(server, config);
 // Register resources (collections list, collection detail, entity show)
 registerResources(server);
-// TODO: Register prompts (Task 6)
+// Register prompts (research, document-pattern, document-example)
+registerPrompts(server);
 
 // Connect stdio transport
 const transport = new StdioServerTransport();
