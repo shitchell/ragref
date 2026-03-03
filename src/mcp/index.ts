@@ -1,5 +1,4 @@
-// src/mcp/index.ts — ragref MCP server entry point (stdio transport)
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+// src/mcp/index.ts — ragref MCP server entry point (stdio + HTTP transport)
 import { resolveConfig, resolvePath } from '../config/loader.js';
 import { createDatabase } from '../core/db/connection.js';
 import { createRagrefMcpServer } from './server.js';
@@ -36,6 +35,27 @@ registerResources(server);
 // Register prompts (research, document-pattern, document-example)
 registerPrompts(server);
 
-// Connect stdio transport
-const transport = new StdioServerTransport();
-await server.connect(transport);
+// Choose transport based on CLI flags
+const useHttp = args.includes('--http');
+
+if (useHttp) {
+  const port =
+    getArgValue('--port') !== undefined
+      ? Number(getArgValue('--port'))
+      : config.mcp.port;
+  const host = getArgValue('--host') ?? config.mcp.host;
+
+  if (Number.isNaN(port) || port < 0 || port > 65535) {
+    console.error(`Invalid port: ${getArgValue('--port')}`);
+    process.exit(1);
+  }
+
+  const { startHttpTransport } = await import('./http.js');
+  await startHttpTransport(server, { host, port });
+} else {
+  const { StdioServerTransport } = await import(
+    '@modelcontextprotocol/sdk/server/stdio.js'
+  );
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}
