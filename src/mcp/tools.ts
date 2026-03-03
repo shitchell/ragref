@@ -1,14 +1,19 @@
-// src/mcp/tools.ts — MCP read-only tool handlers + registration
+// src/mcp/tools.ts — MCP tool handlers + registration
+import * as path from 'node:path';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { hybridSearch, type EntityTypeFilter } from '../core/search/hybrid.js';
 import { listCollections } from '../core/admin/collections.js';
-import { getRelated } from '../core/graph/edges.js';
+import { createEdge, getRelated } from '../core/graph/edges.js';
 import { detectEntityType } from '../types/ids.js';
-import { RelationTypeSchema } from '../types/enums.js';
-import type { RelationType } from '../types/enums.js';
+import { ConfidenceLevelSchema, RelationTypeSchema, SourceTypeSchema } from '../types/enums.js';
+import type { ConfidenceLevel, RelationType, SourceType } from '../types/enums.js';
 import { getDatabase } from '../core/db/connection.js';
+import { createRef } from '../core/entities/refs.js';
+import { createExample } from '../core/entities/examples.js';
+import { ingestFile } from '../core/ingest/pipeline.js';
+import { resolveProfile } from '../config/profiles.js';
 import type { RagrefConfig } from '../config/schema.js';
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -319,6 +324,177 @@ export async function handleStats(): Promise<CallToolResult> {
   });
 }
 
+// ── CRUD tool handlers ──────────────────────────────────────────────
+
+/**
+ * Create a new quick reference.
+ */
+export async function handleRefAdd(
+  params: {
+    title: string;
+    content: string;
+    confidence?: ConfidenceLevel;
+    source?: SourceType;
+    tags?: string[];
+    version?: string | string[];
+    versionScheme?: string;
+  },
+): Promise<CallToolResult> {
+  const ref = await createRef({
+    title: params.title,
+    content: params.content,
+    confidence: params.confidence,
+    source: params.source,
+    tags: params.tags,
+    version: params.version,
+    versionScheme: params.versionScheme,
+  });
+  return textResult(ref);
+}
+
+/**
+ * Search for refs only (wraps hybridSearch with typeFilter: 'ref').
+ */
+export async function handleRefSearch(
+  params: {
+    query: string;
+    tags?: string[];
+    version?: string;
+    limit?: number;
+  },
+  config: RagrefConfig,
+): Promise<CallToolResult> {
+  const limit = params.limit ?? config.search.default_limit;
+
+  const results = await hybridSearch({
+    query: params.query,
+    limit,
+    searchConfig: config.search,
+    displayConfig: config.display,
+    typeFilter: 'ref',
+    tagFilter: params.tags,
+    queryVersion: params.version,
+  });
+
+  return textResult(results);
+}
+
+/**
+ * Create a new code example.
+ */
+export async function handleExampleAdd(
+  params: {
+    title: string;
+    content: string;
+    language?: string;
+    context?: string;
+    tags?: string[];
+    version?: string | string[];
+    versionScheme?: string;
+  },
+): Promise<CallToolResult> {
+  const example = await createExample({
+    title: params.title,
+    content: params.content,
+    language: params.language,
+    context: params.context,
+    tags: params.tags,
+    version: params.version,
+    versionScheme: params.versionScheme,
+  });
+  return textResult(example);
+}
+
+/**
+ * Search for examples only (wraps hybridSearch with typeFilter: 'example').
+ */
+export async function handleExampleSearch(
+  params: {
+    query: string;
+    tags?: string[];
+    version?: string;
+    limit?: number;
+  },
+  config: RagrefConfig,
+): Promise<CallToolResult> {
+  const limit = params.limit ?? config.search.default_limit;
+
+  const results = await hybridSearch({
+    query: params.query,
+    limit,
+    searchConfig: config.search,
+    displayConfig: config.display,
+    typeFilter: 'example',
+    tagFilter: params.tags,
+    queryVersion: params.version,
+  });
+
+  return textResult(results);
+}
+
+/**
+ * Ingest a file into the knowledge base.
+ */
+export async function handleIngestFile(
+  params: {
+    filePath: string;
+    collectionName: string;
+    docsDir?: string;
+    tags?: string[];
+    version?: string | string[];
+    versionScheme?: string;
+    formatOverride?: string;
+  },
+  config: RagrefConfig,
+): Promise<CallToolResult> {
+  const docsDir = params.docsDir ?? path.dirname(params.filePath);
+  const { profile } = resolveProfile(config, { collectionName: params.collectionName });
+
+  const result = await ingestFile({
+    filePath: params.filePath,
+    collectionName: params.collectionName,
+    docsDir,
+    profile,
+    tags: params.tags,
+    version: params.version,
+    versionScheme: params.versionScheme,
+    formatOverride: params.formatOverride,
+  });
+
+  return textResult(result);
+}
+
+/**
+ * Create a graph edge between two entities.
+ */
+export async function handleGraphLink(
+  params: {
+    fromId: string;
+    toId: string;
+    relation: RelationType;
+  },
+): Promise<CallToolResult> {
+  const fromType = detectEntityType(params.fromId);
+  if (fromType === null) {
+    return errorResult(`Unknown entity type for fromId: ${params.fromId}`);
+  }
+
+  const toType = detectEntityType(params.toId);
+  if (toType === null) {
+    return errorResult(`Unknown entity type for toId: ${params.toId}`);
+  }
+
+  const edge = createEdge({
+    fromId: params.fromId,
+    fromType,
+    toId: params.toId,
+    toType,
+    relation: params.relation,
+  });
+
+  return textResult(edge);
+}
+
 // ── Registration ────────────────────────────────────────────────────
 
 /**
@@ -379,5 +555,90 @@ export function registerReadTools(server: McpServer, config: RagrefConfig): void
     'Get aggregate entity counts across the knowledge base: collections, documents, chunks, refs, examples, and edges.',
     {},
     async () => handleStats(),
+  );
+}
+
+/**
+ * Register CRUD tools on the MCP server.
+ */
+export function registerCrudTools(server: McpServer, config: RagrefConfig): void {
+  server.tool(
+    'ref_add',
+    'Create a new quick reference (curated knowledge). Returns the created ref entity with its ID.',
+    {
+      title: z.string().describe('Short descriptive title for the reference'),
+      content: z.string().describe('The reference content (knowledge, tip, pattern, etc.)'),
+      confidence: ConfidenceLevelSchema.optional().describe('Confidence level (default: medium)'),
+      source: SourceTypeSchema.optional().describe('How this knowledge was obtained (default: inferred)'),
+      tags: z.array(z.string()).optional().describe('Tags for categorization and filtering'),
+      version: z.union([z.string(), z.array(z.string())]).optional().describe('Version(s) this ref applies to'),
+      versionScheme: z.string().optional().describe('Version scheme (default: semver)'),
+    },
+    async (params) => handleRefAdd(params),
+  );
+
+  server.tool(
+    'ref_search',
+    'Search for quick references (curated knowledge) only. Returns scored results combining semantic similarity and keyword matching.',
+    {
+      query: z.string().describe('The search query'),
+      tags: z.array(z.string()).optional().describe('Filter to refs with any of these tags'),
+      version: z.string().optional().describe('Boost results matching this version (semver)'),
+      limit: z.number().optional().describe('Max results to return (default: 10)'),
+    },
+    async (params) => handleRefSearch(params, config),
+  );
+
+  server.tool(
+    'example_add',
+    'Create a new code example. Returns the created example entity with its ID.',
+    {
+      title: z.string().describe('Short descriptive title for the example'),
+      content: z.string().describe('The example code or content'),
+      language: z.string().optional().describe('Programming language (default: typescript)'),
+      context: z.string().optional().describe('Explanation of when/why to use this example'),
+      tags: z.array(z.string()).optional().describe('Tags for categorization and filtering'),
+      version: z.union([z.string(), z.array(z.string())]).optional().describe('Version(s) this example applies to'),
+      versionScheme: z.string().optional().describe('Version scheme (default: semver)'),
+    },
+    async (params) => handleExampleAdd(params),
+  );
+
+  server.tool(
+    'example_search',
+    'Search for code examples only. Returns scored results combining semantic similarity and keyword matching.',
+    {
+      query: z.string().describe('The search query'),
+      tags: z.array(z.string()).optional().describe('Filter to examples with any of these tags'),
+      version: z.string().optional().describe('Boost results matching this version (semver)'),
+      limit: z.number().optional().describe('Max results to return (default: 10)'),
+    },
+    async (params) => handleExampleSearch(params, config),
+  );
+
+  server.tool(
+    'ingest_file',
+    'Ingest a file into the knowledge base. Converts, chunks, and embeds the file for search. Returns documentId, chunkCount, and skipped status.',
+    {
+      filePath: z.string().describe('Absolute path to the file to ingest'),
+      collectionName: z.string().describe('Collection to ingest into'),
+      docsDir: z.string().optional().describe('Base docs directory (default: dirname of filePath)'),
+      tags: z.array(z.string()).optional().describe('Tags to apply to the ingested document'),
+      version: z.union([z.string(), z.array(z.string())]).optional().describe('Version(s) to associate with the document'),
+      versionScheme: z.string().optional().describe('Version scheme (default: semver)'),
+      formatOverride: z.string().optional().describe('Override auto-detected format (html, pdf, markdown, text)'),
+    },
+    async (params) => handleIngestFile(params, config),
+  );
+
+  server.tool(
+    'graph_link',
+    'Create a graph edge between two entities. Infers entity types from ID prefixes. Returns the created edge.',
+    {
+      fromId: z.string().describe('Source entity ID (e.g., DOC01JM..., REF01JM..., EXP01JM...)'),
+      toId: z.string().describe('Target entity ID'),
+      relation: RelationTypeSchema.describe('The relationship type between the entities'),
+    },
+    async (params) => handleGraphLink(params),
   );
 }

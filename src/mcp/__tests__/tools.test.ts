@@ -13,6 +13,12 @@ import {
   handleRelated,
   handleCollections,
   handleStats,
+  handleRefAdd,
+  handleRefSearch,
+  handleExampleAdd,
+  handleExampleSearch,
+  handleIngestFile,
+  handleGraphLink,
 } from '../tools.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -281,5 +287,255 @@ describe('MCP read tools', () => {
       const parsed = JSON.parse(result.content[0]!.text) as Record<string, number>;
       expect(parsed.refs).toBeGreaterThanOrEqual(1);
     }, 60_000);
+  });
+
+  // ── ref_add ────────────────────────────────────────────────────────
+
+  describe('handleRefAdd', () => {
+    it('creates a ref and returns entity with REF ID', async () => {
+      const result = await handleRefAdd({
+        title: 'Work Order Status Tip',
+        content: 'Always verify work order status before proceeding.',
+        confidence: 'high',
+        source: 'tested',
+        tags: ['work-orders'],
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toHaveLength(1);
+
+      const parsed = JSON.parse(result.content[0]!.text) as { id: string; title: string; confidence: string; tags: string[] };
+      expect(parsed.id).toMatch(/^REF/);
+      expect(parsed.title).toBe('Work Order Status Tip');
+      expect(parsed.confidence).toBe('high');
+      expect(parsed.tags).toContain('work-orders');
+    }, 60_000);
+
+    it('uses defaults for optional fields', async () => {
+      const result = await handleRefAdd({
+        title: 'Minimal Ref',
+        content: 'Just title and content.',
+      });
+
+      const parsed = JSON.parse(result.content[0]!.text) as { id: string; confidence: string; source: string };
+      expect(parsed.id).toMatch(/^REF/);
+      expect(parsed.confidence).toBe('medium');
+      expect(parsed.source).toBe('inferred');
+    }, 60_000);
+  });
+
+  // ── ref_search ─────────────────────────────────────────────────────
+
+  describe('handleRefSearch', () => {
+    it('finds a created ref by query', async () => {
+      await createRef({
+        title: 'Unique Turbine Pattern',
+        content: 'Turbines require special handling during winter maintenance.',
+        confidence: 'high',
+        source: 'documented',
+      });
+
+      const result = await handleRefSearch(
+        { query: 'turbine winter maintenance' },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text) as Array<{ entityType: string }>;
+      expect(parsed.length).toBeGreaterThan(0);
+      for (const item of parsed) {
+        expect(item.entityType).toBe('ref');
+      }
+    }, 60_000);
+
+    it('respects tag filter', async () => {
+      await createRef({
+        title: 'Tagged Ref',
+        content: 'Some tagged content for searching.',
+        tags: ['special-tag'],
+      });
+
+      const result = await handleRefSearch(
+        { query: 'tagged content', tags: ['nonexistent-tag'] },
+        DEFAULT_CONFIG,
+      );
+
+      const parsed = JSON.parse(result.content[0]!.text) as unknown[];
+      expect(parsed).toHaveLength(0);
+    }, 60_000);
+  });
+
+  // ── example_add ────────────────────────────────────────────────────
+
+  describe('handleExampleAdd', () => {
+    it('creates an example with language set', async () => {
+      const result = await handleExampleAdd({
+        title: 'Login Flow Example',
+        content: 'await page.fill("#username", "admin");',
+        language: 'typescript',
+        context: 'Use this pattern for login automation.',
+        tags: ['playwright'],
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toHaveLength(1);
+
+      const parsed = JSON.parse(result.content[0]!.text) as { id: string; title: string; language: string; tags: string[] };
+      expect(parsed.id).toMatch(/^EXP/);
+      expect(parsed.title).toBe('Login Flow Example');
+      expect(parsed.language).toBe('typescript');
+      expect(parsed.tags).toContain('playwright');
+    }, 60_000);
+
+    it('defaults language to typescript', async () => {
+      const result = await handleExampleAdd({
+        title: 'Default Language Example',
+        content: 'const x = 1;',
+      });
+
+      const parsed = JSON.parse(result.content[0]!.text) as { language: string };
+      expect(parsed.language).toBe('typescript');
+    }, 60_000);
+  });
+
+  // ── example_search ─────────────────────────────────────────────────
+
+  describe('handleExampleSearch', () => {
+    it('finds a created example by query', async () => {
+      await createExample({
+        title: 'Unique Selector Example',
+        content: 'page.locator(".x-grid-tree-node-text")',
+        language: 'typescript',
+        context: 'ExtJS tree navigation.',
+      });
+
+      const result = await handleExampleSearch(
+        { query: 'ExtJS tree selector navigation' },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text) as Array<{ entityType: string }>;
+      expect(parsed.length).toBeGreaterThan(0);
+      for (const item of parsed) {
+        expect(item.entityType).toBe('example');
+      }
+    }, 60_000);
+  });
+
+  // ── ingest_file ────────────────────────────────────────────────────
+
+  describe('handleIngestFile', () => {
+    it('ingests a file and returns documentId and chunkCount', async () => {
+      const ingestDir = path.join(tmpDir, 'ingest-docs');
+      fs.mkdirSync(ingestDir);
+      fs.writeFileSync(
+        path.join(ingestDir, 'test-ingest.md'),
+        '# Test Ingest\n\nThis file is for testing the ingest_file MCP tool.',
+      );
+
+      const result = await handleIngestFile(
+        {
+          filePath: path.join(ingestDir, 'test-ingest.md'),
+          collectionName: 'test-col',
+          docsDir: ingestDir,
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toHaveLength(1);
+
+      const parsed = JSON.parse(result.content[0]!.text) as { documentId: string; chunkCount: number; skipped: boolean };
+      expect(parsed.documentId).toMatch(/^DOC/);
+      expect(parsed.chunkCount).toBeGreaterThanOrEqual(1);
+      expect(parsed.skipped).toBe(false);
+    }, 60_000);
+
+    it('defaults docsDir to dirname of filePath', async () => {
+      const ingestDir2 = path.join(tmpDir, 'ingest-docs-2');
+      fs.mkdirSync(ingestDir2);
+      fs.writeFileSync(
+        path.join(ingestDir2, 'auto-dir.md'),
+        '# Auto Dir\n\nTesting default docsDir.',
+      );
+
+      const result = await handleIngestFile(
+        {
+          filePath: path.join(ingestDir2, 'auto-dir.md'),
+          collectionName: 'test-col',
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text) as { documentId: string; skipped: boolean };
+      expect(parsed.documentId).toMatch(/^DOC/);
+      expect(parsed.skipped).toBe(false);
+    }, 60_000);
+  });
+
+  // ── graph_link ─────────────────────────────────────────────────────
+
+  describe('handleGraphLink', () => {
+    it('creates an edge between two entities', async () => {
+      const ref = await createRef({
+        title: 'Link Source Ref',
+        content: 'Source entity for graph link test.',
+        confidence: 'high',
+        source: 'tested',
+      });
+
+      const example = await createExample({
+        title: 'Link Target Example',
+        content: 'const target = true;',
+        language: 'typescript',
+      });
+
+      const result = await handleGraphLink({
+        fromId: ref.id,
+        toId: example.id,
+        relation: 'demonstrates',
+      });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toHaveLength(1);
+
+      const parsed = JSON.parse(result.content[0]!.text) as {
+        id: number;
+        fromId: string;
+        fromType: string;
+        toId: string;
+        toType: string;
+        relation: string;
+      };
+      expect(parsed.fromId).toBe(ref.id);
+      expect(parsed.toId).toBe(example.id);
+      expect(parsed.fromType).toBe('ref');
+      expect(parsed.toType).toBe('example');
+      expect(parsed.relation).toBe('demonstrates');
+    }, 60_000);
+
+    it('returns error for unknown fromId entity type', async () => {
+      const result = await handleGraphLink({
+        fromId: 'UNKNOWN123',
+        toId: docId,
+        relation: 'related_to',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Unknown entity type for fromId');
+    });
+
+    it('returns error for unknown toId entity type', async () => {
+      const result = await handleGraphLink({
+        fromId: docId,
+        toId: 'BADID456',
+        relation: 'related_to',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Unknown entity type for toId');
+    });
   });
 });
