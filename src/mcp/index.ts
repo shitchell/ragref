@@ -3,6 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { resolveConfig, resolvePath } from '../config/loader.js';
 import { createDatabase } from '../core/db/connection.js';
 import { createRagrefMcpServer } from './server.js';
+import { registerReadTools } from './tools.js';
 
 // Parse minimal CLI args
 const args = process.argv.slice(2);
@@ -24,7 +25,9 @@ createDatabase(resolvedDbPath, { dimensions: 384 });
 // Create server (tools/resources/prompts registered in their modules)
 const server = createRagrefMcpServer();
 
-// TODO: Register tools (Task 3, 4)
+// Register read-only tools (search, show, related, collections, stats)
+registerReadTools(server, config);
+// TODO: Register CRUD tools (Task 4)
 // TODO: Register resources (Task 5)
 // TODO: Register prompts (Task 6)
 
