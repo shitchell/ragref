@@ -102,6 +102,12 @@ export const DatabaseConfigSchema = z.object({
   path: z.string().default('~/.config/ragref/ragref.db'),
 });
 
+export const McpConfigSchema = z.object({
+  port: z.number().default(3100),
+  host: z.string().default('127.0.0.1'),
+});
+export type McpConfig = z.infer<typeof McpConfigSchema>;
+
 export const RagrefConfigSchema = z.object({
   profiles: z.record(z.string(), ProfileSchema).default({}),
   collections: z.record(z.string(), CollectionConfigSchema).default({}),
@@ -111,5 +117,6 @@ export const RagrefConfigSchema = z.object({
   tag_aliases: z.record(z.string(), z.string()).default({}),
   api_keys: z.record(z.string(), z.string()).default({}),
   database: withDefaults(DatabaseConfigSchema),
+  mcp: withDefaults(McpConfigSchema),
 });
 export type RagrefConfig = z.infer<typeof RagrefConfigSchema>;

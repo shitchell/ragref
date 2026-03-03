@@ -42,4 +42,8 @@ export const DEFAULT_CONFIG: RagrefConfig = {
   database: {
     path: '~/.config/ragref/ragref.db',
   },
+  mcp: {
+    port: 3100,
+    host: '127.0.0.1',
+  },
 };

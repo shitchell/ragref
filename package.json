@@ -12,11 +12,13 @@
     "lint": "eslint src/"
   },
   "bin": {
-    "ragref": "./dist/cli/index.js"
+    "ragref": "./dist/cli/index.js",
+    "ragref-mcp": "./dist/mcp/index.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",
     "@huggingface/transformers": "^3.8.1",
+    "@modelcontextprotocol/sdk": "^1.27.1",
     "better-sqlite3": "^12.6.2",
     "commander": "^14.0.3",
     "drizzle-orm": "^0.45.1",

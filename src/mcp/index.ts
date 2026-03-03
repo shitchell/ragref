@@ -1,0 +1,33 @@
+// src/mcp/index.ts — ragref MCP server entry point (stdio transport)
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { resolveConfig, resolvePath } from '../config/loader.js';
+import { createDatabase } from '../core/db/connection.js';
+import { createRagrefMcpServer } from './server.js';
+
+// Parse minimal CLI args
+const args = process.argv.slice(2);
+
+function getArgValue(flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  if (idx === -1) return undefined;
+  return args[idx + 1];
+}
+
+const configPath = getArgValue('--config');
+const dbPath = getArgValue('--db');
+
+// Load config and init DB
+const config = resolveConfig({ configPath, dbPath });
+const resolvedDbPath = resolvePath(config.database.path);
+createDatabase(resolvedDbPath, { dimensions: 384 });
+
+// Create server (tools/resources/prompts registered in their modules)
+const server = createRagrefMcpServer();
+
+// TODO: Register tools (Task 3, 4)
+// TODO: Register resources (Task 5)
+// TODO: Register prompts (Task 6)
+
+// Connect stdio transport
+const transport = new StdioServerTransport();
+await server.connect(transport);
