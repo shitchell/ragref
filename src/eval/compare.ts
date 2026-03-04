@@ -1,7 +1,7 @@
 // src/eval/compare.ts
 
 import { runEval } from './runner.js';
-import { resolveProfile, hashProfile } from '../config/profiles.js';
+import { resolveProfile } from '../config/profiles.js';
 import { ingestDirectory } from '../core/ingest/pipeline.js';
 import { sandboxExists, createSandbox, swapToSandbox } from './sandbox.js';
 import type { GoldQuery } from './queries.js';
