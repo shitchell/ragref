@@ -14,7 +14,13 @@ import { createRef } from '../core/entities/refs.js';
 import { createExample } from '../core/entities/examples.js';
 import { ingestFile } from '../core/ingest/pipeline.js';
 import { resolveProfile } from '../config/profiles.js';
-import type { RagrefConfig } from '../config/schema.js';
+import { GoldQuerySchema, loadGoldQueries } from '../eval/queries.js';
+import { runEval } from '../eval/runner.js';
+import { runCompare } from '../eval/compare.js';
+import { loadResult } from '../eval/results.js';
+import { formatScoreboard } from '../eval/report.js';
+import type { GoldQuery } from '../eval/queries.js';
+import type { RagrefConfig, SearchConfig } from '../config/schema.js';
 
 // ── Helpers ─────────────────────────────────────────────────────────
 
@@ -533,6 +539,133 @@ export async function handleGraphLink(
   return textResult(edge);
 }
 
+// ── Eval tool handlers ──────────────────────────────────────────────
+
+/**
+ * Resolve gold queries from either an inline JSON array or a file path string.
+ * When `queries` is a string, it's treated as a file path to load from.
+ * When `queries` is an array, it's validated as inline gold queries.
+ */
+function resolveQueries(queries: string | GoldQuery[]): GoldQuery[] {
+  if (typeof queries === 'string') {
+    return loadGoldQueries(queries);
+  }
+  // Validate inline array
+  return z.array(GoldQuerySchema).min(1).parse(queries);
+}
+
+/**
+ * Run evaluation against gold queries.
+ * Queries can be inline JSON array or a file path string.
+ * Returns scoreboard, per-query details, and optional saved path.
+ */
+export async function handleEvalRun(
+  params: {
+    queries: string | GoldQuery[];
+    collection?: string;
+    version?: string;
+    limit?: number;
+    searchOverrides?: Record<string, number>;
+  },
+  config: RagrefConfig,
+): Promise<CallToolResult> {
+  let goldQueries: GoldQuery[];
+  try {
+    goldQueries = resolveQueries(params.queries);
+  } catch (err) {
+    return errorResult(
+      `Invalid queries: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  const mergedSearch: SearchConfig = {
+    ...config.search,
+    ...(params.searchOverrides as Partial<SearchConfig>),
+  };
+
+  const result = await runEval({
+    queries: goldQueries,
+    searchConfig: mergedSearch,
+    displayConfig: config.display,
+    configName: 'default',
+    collectionFilter: params.collection,
+    queryVersion: params.version,
+    limit: params.limit,
+    queryFile: typeof params.queries === 'string' ? params.queries : 'inline',
+  });
+
+  return textResult({
+    scoreboard: result.scoreboard,
+    details: result.details,
+    savedPath: result.savedPath,
+  });
+}
+
+/**
+ * Compare evaluation across search config overrides.
+ * Returns array of scoreboards for side-by-side comparison.
+ */
+export async function handleEvalCompare(
+  params: {
+    queries: string | GoldQuery[];
+    searchOverrides: Array<{ name: string; overrides: Record<string, number> }>;
+    collection?: string;
+    version?: string;
+    limit?: number;
+  },
+  config: RagrefConfig,
+): Promise<CallToolResult> {
+  let goldQueries: GoldQuery[];
+  try {
+    goldQueries = resolveQueries(params.queries);
+  } catch (err) {
+    return errorResult(
+      `Invalid queries: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  if (params.searchOverrides.length === 0) {
+    return errorResult('searchOverrides must contain at least one config variant.');
+  }
+
+  const typedOverrides = params.searchOverrides.map((o) => ({
+    name: o.name,
+    overrides: o.overrides as Partial<SearchConfig>,
+  }));
+
+  const result = await runCompare({
+    queries: goldQueries,
+    config,
+    searchOverrides: typedOverrides,
+    limit: params.limit,
+    queryVersion: params.version,
+    queryFile: typeof params.queries === 'string' ? params.queries : 'inline',
+  });
+
+  return textResult(result.scoreboards);
+}
+
+/**
+ * Load a saved eval result and return formatted scoreboard text.
+ */
+export async function handleEvalReport(
+  params: { resultFile: string },
+): Promise<CallToolResult> {
+  let result;
+  try {
+    result = loadResult(params.resultFile);
+  } catch (err) {
+    return errorResult(
+      `Failed to load result file: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+
+  const formatted = formatScoreboard(result.scoreboard);
+  return {
+    content: [{ type: 'text', text: formatted }],
+  };
+}
+
 // ── Registration ────────────────────────────────────────────────────
 
 /**
@@ -678,5 +811,54 @@ export function registerCrudTools(server: McpServer, config: RagrefConfig): void
       relation: RelationTypeSchema.describe('The relationship type between the entities'),
     },
     async (params) => handleGraphLink(params),
+  );
+}
+
+/**
+ * Register eval tools on the MCP server.
+ */
+export function registerEvalTools(server: McpServer, config: RagrefConfig): void {
+  server.tool(
+    'eval_run',
+    'Run evaluation against gold queries to measure search quality. Returns a scoreboard with Recall@K and MRR metrics, plus per-query details.',
+    {
+      queries: z.union([
+        z.string().describe('Path to a gold queries JSON file'),
+        z.array(GoldQuerySchema).min(1).describe('Inline array of gold query objects'),
+      ]).describe('Gold queries — either a file path or inline JSON array'),
+      collection: z.string().optional().describe('Filter to a specific collection'),
+      version: z.string().optional().describe('Filter/score by version'),
+      limit: z.number().optional().describe('Max results per query'),
+      searchOverrides: z.record(z.string(), z.number()).optional().describe('Search config overrides as key-value pairs'),
+    },
+    async (params) => handleEvalRun(params, config),
+  );
+
+  server.tool(
+    'eval_compare',
+    'Compare evaluation across different search configurations. Runs the same gold queries under each config variant and returns side-by-side scoreboards.',
+    {
+      queries: z.union([
+        z.string().describe('Path to a gold queries JSON file'),
+        z.array(GoldQuerySchema).min(1).describe('Inline array of gold query objects'),
+      ]).describe('Gold queries — either a file path or inline JSON array'),
+      searchOverrides: z.array(z.object({
+        name: z.string().describe('Name for this config variant'),
+        overrides: z.record(z.string(), z.number()).describe('Search config overrides'),
+      })).min(1).describe('Array of named search config variants to compare'),
+      collection: z.string().optional().describe('Filter to a specific collection'),
+      version: z.string().optional().describe('Filter/score by version'),
+      limit: z.number().optional().describe('Max results per query'),
+    },
+    async (params) => handleEvalCompare(params, config),
+  );
+
+  server.tool(
+    'eval_report',
+    'Load and display a saved evaluation result. Returns the formatted scoreboard as human-readable text.',
+    {
+      resultFile: z.string().describe('Absolute path to a saved eval result JSON file'),
+    },
+    async (params) => handleEvalReport(params),
   );
 }

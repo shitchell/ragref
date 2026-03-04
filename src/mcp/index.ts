@@ -2,7 +2,7 @@
 import { resolveConfig, resolvePath } from '../config/loader.js';
 import { createDatabase } from '../core/db/connection.js';
 import { createRagrefMcpServer } from './server.js';
-import { registerReadTools, registerCrudTools } from './tools.js';
+import { registerReadTools, registerCrudTools, registerEvalTools } from './tools.js';
 import { registerResources } from './resources.js';
 import { registerPrompts } from './prompts.js';
 
@@ -30,6 +30,8 @@ const server = createRagrefMcpServer();
 registerReadTools(server, config);
 // Register CRUD tools (ref_add, ref_search, example_add, example_search, ingest_file, graph_link)
 registerCrudTools(server, config);
+// Register eval tools (eval_run, eval_compare, eval_report)
+registerEvalTools(server, config);
 // Register resources (collections list, collection detail, entity show)
 registerResources(server);
 // Register prompts (research, document-pattern, document-example)

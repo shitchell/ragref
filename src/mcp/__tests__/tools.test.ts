@@ -19,6 +19,9 @@ import {
   handleExampleSearch,
   handleIngestFile,
   handleGraphLink,
+  handleEvalRun,
+  handleEvalCompare,
+  handleEvalReport,
 } from '../tools.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -536,6 +539,243 @@ describe('MCP read tools', () => {
 
       expect(result.isError).toBe(true);
       expect(result.content[0]!.text).toContain('Unknown entity type for toId');
+    });
+  });
+
+  // ── eval_run ──────────────────────────────────────────────────────
+
+  describe('handleEvalRun', () => {
+    it('returns scoreboard with inline gold queries', async () => {
+      const result = await handleEvalRun(
+        {
+          queries: [
+            {
+              id: 'q1',
+              query: 'work order management',
+              expectedKeywords: [['work', 'order']],
+            },
+          ],
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toHaveLength(1);
+
+      const parsed = JSON.parse(result.content[0]!.text) as {
+        scoreboard: {
+          configName: string;
+          queryCount: number;
+          recallAt: Record<string, number>;
+          mrr: number;
+        };
+        details: Array<{
+          queryId: string;
+          topResults: Array<{ id: string; isGold: boolean }>;
+        }>;
+      };
+
+      expect(parsed.scoreboard.configName).toBe('default');
+      expect(parsed.scoreboard.queryCount).toBe(1);
+      expect(parsed.scoreboard.recallAt).toBeDefined();
+      expect(parsed.scoreboard.mrr).toBeGreaterThan(0);
+      expect(parsed.details).toHaveLength(1);
+      expect(parsed.details[0]!.queryId).toBe('q1');
+      // The ingested doc has "work order" keywords, so should be a gold hit
+      expect(parsed.details[0]!.topResults.some((r) => r.isGold)).toBe(true);
+    }, 60_000);
+
+    it('returns scoreboard with gold queries from file', async () => {
+      const queriesFile = path.join(tmpDir, 'gold-queries.json');
+      fs.writeFileSync(
+        queriesFile,
+        JSON.stringify([
+          {
+            id: 'q-file-1',
+            query: 'maintenance tasks',
+            expectedKeywords: [['maintenance', 'tasks']],
+          },
+        ]),
+      );
+
+      const result = await handleEvalRun(
+        { queries: queriesFile },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+
+      const parsed = JSON.parse(result.content[0]!.text) as {
+        scoreboard: { queryCount: number };
+        details: Array<{ queryId: string }>;
+      };
+
+      expect(parsed.scoreboard.queryCount).toBe(1);
+      expect(parsed.details[0]!.queryId).toBe('q-file-1');
+    }, 60_000);
+
+    it('applies searchOverrides', async () => {
+      const result = await handleEvalRun(
+        {
+          queries: [
+            {
+              id: 'q-override',
+              query: 'work orders',
+              expectedKeywords: [['work', 'order']],
+            },
+          ],
+          searchOverrides: { keyword_weight: 0.9 },
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+      const parsed = JSON.parse(result.content[0]!.text) as {
+        scoreboard: { queryCount: number };
+      };
+      expect(parsed.scoreboard.queryCount).toBe(1);
+    }, 60_000);
+
+    it('returns error for invalid inline queries', async () => {
+      const result = await handleEvalRun(
+        {
+          // Cast to bypass TS — testing runtime validation
+          queries: [{ id: 'bad' }] as unknown as Array<{ id: string; query: string; expectedKeywords: string[][] }>,
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Invalid queries');
+    });
+
+    it('returns error for nonexistent query file', async () => {
+      const result = await handleEvalRun(
+        { queries: '/nonexistent/path/gold.json' },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Invalid queries');
+    });
+  });
+
+  // ── eval_compare ──────────────────────────────────────────────────
+
+  describe('handleEvalCompare', () => {
+    it('returns scoreboards for multiple search config variants', async () => {
+      const result = await handleEvalCompare(
+        {
+          queries: [
+            {
+              id: 'cmp-q1',
+              query: 'work order scheduling',
+              expectedKeywords: [['work', 'order']],
+            },
+          ],
+          searchOverrides: [
+            { name: 'low-keyword', overrides: { keyword_weight: 0.1 } },
+            { name: 'high-keyword', overrides: { keyword_weight: 0.9 } },
+          ],
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBeUndefined();
+
+      const parsed = JSON.parse(result.content[0]!.text) as Array<{
+        configName: string;
+        queryCount: number;
+      }>;
+
+      expect(parsed).toHaveLength(2);
+      expect(parsed[0]!.configName).toBe('low-keyword');
+      expect(parsed[1]!.configName).toBe('high-keyword');
+      expect(parsed[0]!.queryCount).toBe(1);
+      expect(parsed[1]!.queryCount).toBe(1);
+    }, 60_000);
+
+    it('returns error for empty searchOverrides', async () => {
+      const result = await handleEvalCompare(
+        {
+          queries: [
+            {
+              id: 'cmp-q2',
+              query: 'work orders',
+              expectedKeywords: [['work', 'order']],
+            },
+          ],
+          searchOverrides: [],
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('at least one config variant');
+    });
+
+    it('returns error for invalid queries', async () => {
+      const result = await handleEvalCompare(
+        {
+          queries: [{ id: 'bad' }] as unknown as Array<{ id: string; query: string; expectedKeywords: string[][] }>,
+          searchOverrides: [
+            { name: 'test', overrides: { keyword_weight: 0.5 } },
+          ],
+        },
+        DEFAULT_CONFIG,
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Invalid queries');
+    });
+  });
+
+  // ── eval_report ───────────────────────────────────────────────────
+
+  describe('handleEvalReport', () => {
+    it('returns formatted scoreboard text from saved result', async () => {
+      // First, create a saved result by running an eval with a results dir
+      const { saveResult } = await import('../../eval/results.js');
+      const resultsDir = path.join(tmpDir, 'eval-results');
+      fs.mkdirSync(resultsDir);
+
+      const savedPath = saveResult({
+        id: 'eval-test-1',
+        configName: 'test-config',
+        timestamp: '2026-03-04T12:00:00.000Z',
+        queryFile: 'inline',
+        searchConfig: {},
+        results: [],
+        scoreboard: {
+          configName: 'test-config',
+          queryCount: 2,
+          recallAt: { 1: 0.5, 3: 0.75, 5: 1.0, 10: 1.0 },
+          mrr: 0.75,
+          byTag: {},
+          totalRetrievalTimeMs: 42,
+        },
+      }, resultsDir);
+
+      const result = await handleEvalReport({ resultFile: savedPath });
+
+      expect(result.isError).toBeUndefined();
+      expect(result.content).toHaveLength(1);
+      expect(result.content[0]!.type).toBe('text');
+
+      const text = result.content[0]!.text;
+      expect(text).toContain('test-config');
+      expect(text).toContain('2 queries');
+      expect(text).toContain('Recall@1');
+      expect(text).toContain('MRR');
+    });
+
+    it('returns error for nonexistent result file', async () => {
+      const result = await handleEvalReport({
+        resultFile: '/nonexistent/path/result.json',
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0]!.text).toContain('Failed to load result file');
     });
   });
 });
