@@ -10,6 +10,7 @@ import { refCommand } from './ref.js';
 import { exampleCommand } from './example.js';
 import { graphCommand } from './graph.js';
 import { configCommand } from './config.js';
+import { evalCommand } from './eval.js';
 
 const program = new Command();
 
@@ -48,6 +49,7 @@ program.addCommand(refCommand);
 program.addCommand(exampleCommand);
 program.addCommand(graphCommand);
 program.addCommand(configCommand);
+program.addCommand(evalCommand);
 
 export { program };
 
