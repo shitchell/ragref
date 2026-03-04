@@ -99,3 +99,17 @@ export { handleResearchPrompt, handleDocumentPatternPrompt, handleDocumentExampl
 // MCP HTTP transport
 export { startHttpTransport } from './mcp/http.js';
 export type { HttpTransportOptions, HttpTransportHandle } from './mcp/http.js';
+
+// Eval (Phase 6)
+export { loadGoldQueries, matchesKeywordGroup, isGoldResult } from './eval/queries.js';
+export type { GoldQuery } from './eval/queries.js';
+export { recallAtK, mrr, computeScoreboard } from './eval/scorer.js';
+export type { ScoredQueryResult, Scoreboard, TagBreakdown } from './eval/scorer.js';
+export { runEval } from './eval/runner.js';
+export type { RunEvalOptions, RunEvalResult } from './eval/runner.js';
+export { runCompare } from './eval/compare.js';
+export type { CompareOptions, CompareResult } from './eval/compare.js';
+export { saveResult, loadResult, listResults } from './eval/results.js';
+export type { EvalRunResult, QueryResultDetail } from './eval/results.js';
+export { formatScoreboard, formatComparison } from './eval/report.js';
+export { createSandbox, sandboxExists, swapToSandbox, getSandboxPath } from './eval/sandbox.js';
