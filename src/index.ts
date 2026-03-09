@@ -77,7 +77,7 @@ export type { ReSummarizeOptions, ReSummarizeResult } from './core/ingest/re-sum
 
 // MCP Server (Phase 5)
 export { createRagrefMcpServer, SERVER_INSTRUCTIONS } from './mcp/server.js';
-export { registerReadTools, registerCrudTools } from './mcp/tools.js';
+export { registerReadTools, registerCrudTools, registerEvalTools } from './mcp/tools.js';
 export { registerResources } from './mcp/resources.js';
 export { registerPrompts } from './mcp/prompts.js';
 
@@ -86,6 +86,7 @@ export {
   handleSearch, handleShow, handleRelated, handleCollections, handleStats,
   handleRefAdd, handleRefSearch, handleExampleAdd, handleExampleSearch,
   handleIngestFile, handleGraphLink,
+  handleEvalRun, handleEvalCompare, handleEvalReport,
   lookupEntity,
 } from './mcp/tools.js';
 export type { LookupEntityResult } from './mcp/tools.js';
@@ -101,10 +102,10 @@ export { startHttpTransport } from './mcp/http.js';
 export type { HttpTransportOptions, HttpTransportHandle } from './mcp/http.js';
 
 // Eval (Phase 6)
-export { loadGoldQueries, matchesKeywordGroup, isGoldResult } from './eval/queries.js';
+export { loadGoldQueries, matchesKeywordGroup, isGoldResult, GoldQuerySchema } from './eval/queries.js';
 export type { GoldQuery } from './eval/queries.js';
-export { recallAtK, mrr, computeScoreboard } from './eval/scorer.js';
-export type { ScoredQueryResult, Scoreboard, TagBreakdown } from './eval/scorer.js';
+export { recallAtK, mrr, computeScoreboard, K_VALUES } from './eval/scorer.js';
+export type { ScoredQueryResult, Scoreboard, TagBreakdown, KValue } from './eval/scorer.js';
 export { runEval } from './eval/runner.js';
 export type { RunEvalOptions, RunEvalResult } from './eval/runner.js';
 export { runCompare } from './eval/compare.js';

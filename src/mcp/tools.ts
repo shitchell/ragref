@@ -604,12 +604,15 @@ export async function handleEvalRun(
 /**
  * Compare evaluation across search config overrides.
  * Returns array of scoreboards for side-by-side comparison.
+ *
+ * Only supports search-tuning mode (same DB, different config overrides).
+ * Profile-based comparison (sandboxed DBs with ingestion) is CLI-only
+ * because it requires long-running filesystem operations unsuitable for MCP.
  */
 export async function handleEvalCompare(
   params: {
     queries: string | GoldQuery[];
     searchOverrides: Array<{ name: string; overrides: Record<string, number> }>;
-    collection?: string;
     version?: string;
     limit?: number;
   },
@@ -846,7 +849,6 @@ export function registerEvalTools(server: McpServer, config: RagrefConfig): void
         name: z.string().describe('Name for this config variant'),
         overrides: z.record(z.string(), z.number()).describe('Search config overrides'),
       })).min(1).describe('Array of named search config variants to compare'),
-      collection: z.string().optional().describe('Filter to a specific collection'),
       version: z.string().optional().describe('Filter/score by version'),
       limit: z.number().optional().describe('Max results per query'),
     },

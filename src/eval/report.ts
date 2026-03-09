@@ -46,14 +46,16 @@ function parseTag(tag: string): { prefix: string; value: string } {
  */
 export function formatScoreboard(board: Scoreboard): string {
   const lines: string[] = [];
+  const metricLabelWidth = 12;
+  const metricValueWidth = 10;
 
   // Header
+  lines.push('='.repeat(metricLabelWidth + metricValueWidth));
   lines.push(`Config: ${board.configName}  (${board.queryCount} queries)`);
+  lines.push('='.repeat(metricLabelWidth + metricValueWidth));
   lines.push('');
 
   // Overall metrics table
-  const metricLabelWidth = 12;
-  const metricValueWidth = 10;
 
   lines.push(padRight('Metric', metricLabelWidth) + padLeft('Value', metricValueWidth));
   lines.push('-'.repeat(metricLabelWidth + metricValueWidth));
@@ -172,6 +174,53 @@ export function formatComparison(boards: Scoreboard[]): string {
     padRight('Queries', metricLabelWidth) +
     boards.map((b) => padLeft(String(b.queryCount), colWidth)).join(''),
   );
+
+  // Tag breakdowns — collect all tags across all boards
+  const allTags = new Set<string>();
+  for (const board of boards) {
+    for (const tag of Object.keys(board.byTag)) {
+      allTags.add(tag);
+    }
+  }
+
+  if (allTags.size > 0) {
+    // Group tags by prefix
+    const tagsByPrefix = new Map<string, string[]>();
+    for (const tag of allTags) {
+      const { prefix, value } = parseTag(tag);
+      const group = tagsByPrefix.get(prefix) ?? [];
+      group.push(value);
+      tagsByPrefix.set(prefix, group);
+    }
+
+    for (const [prefix, values] of tagsByPrefix) {
+      lines.push('');
+      lines.push(`[${prefix}]`);
+      lines.push(
+        padRight('', metricLabelWidth) +
+        boards.map((b) => padLeft(b.configName, colWidth)).join(''),
+      );
+      lines.push('-'.repeat(metricLabelWidth + colWidth * boards.length));
+
+      for (const value of values.sort()) {
+        const fullTag = prefix === 'tags' ? value : `${prefix}:${value}`;
+        lines.push(
+          padRight(`  ${value} R@5`, metricLabelWidth) +
+          boards.map((b) => {
+            const bd = b.byTag[fullTag];
+            return padLeft(bd !== undefined ? pct(bd.recallAt5) : '-', colWidth);
+          }).join(''),
+        );
+        lines.push(
+          padRight(`  ${value} MRR`, metricLabelWidth) +
+          boards.map((b) => {
+            const bd = b.byTag[fullTag];
+            return padLeft(bd !== undefined ? pct(bd.mrr) : '-', colWidth);
+          }).join(''),
+        );
+      }
+    }
+  }
 
   return lines.join('\n');
 }

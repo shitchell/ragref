@@ -25,7 +25,8 @@ export interface Scoreboard {
   totalRetrievalTimeMs: number;
 }
 
-const K_VALUES = [1, 3, 5, 10] as const;
+export const K_VALUES = [1, 3, 5, 10] as const;
+export type KValue = (typeof K_VALUES)[number];
 
 /**
  * Recall@K: fraction of gold results found in top K.

@@ -49,12 +49,13 @@ export interface EvalRunResult {
  * - Config name non-alphanumeric/dash/underscore chars are replaced with underscores.
  */
 export function saveResult(result: EvalRunResult, resultsDir: string): string {
-  fs.mkdirSync(resultsDir, { recursive: true });
+  const absDir = path.resolve(resultsDir);
+  fs.mkdirSync(absDir, { recursive: true });
 
   const safeTimestamp = result.timestamp.replace(/[:.]/g, '-');
   const safeName = result.configName.replace(/[^a-zA-Z0-9_-]/g, '_');
   const fileName = `${safeTimestamp}_${safeName}.json`;
-  const filePath = path.join(resultsDir, fileName);
+  const filePath = path.join(absDir, fileName);
 
   fs.writeFileSync(filePath, JSON.stringify(result, null, 2));
   return filePath;
@@ -66,10 +67,22 @@ export function saveResult(result: EvalRunResult, resultsDir: string): string {
 
 /**
  * Load an eval result from a JSON file.
- * Trusts the file structure since we wrote it (no runtime validation).
+ * Performs lightweight shape validation on top-level fields.
  */
 export function loadResult(filePath: string): EvalRunResult {
   const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8')) as unknown;
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    !('id' in raw) ||
+    !('configName' in raw) ||
+    !('scoreboard' in raw) ||
+    !('results' in raw)
+  ) {
+    throw new Error(
+      `Invalid eval result file: missing required fields (id, configName, scoreboard, results)`,
+    );
+  }
   return raw as EvalRunResult;
 }
 
@@ -82,12 +95,13 @@ export function loadResult(filePath: string): EvalRunResult {
  * Returns absolute file paths. Returns empty array if directory does not exist.
  */
 export function listResults(resultsDir: string): string[] {
-  if (!fs.existsSync(resultsDir)) return [];
+  const absDir = path.resolve(resultsDir);
+  if (!fs.existsSync(absDir)) return [];
 
   return fs
-    .readdirSync(resultsDir)
+    .readdirSync(absDir)
     .filter((f) => f.endsWith('.json'))
     .sort()
     .reverse()
-    .map((f) => path.join(resultsDir, f));
+    .map((f) => path.join(absDir, f));
 }

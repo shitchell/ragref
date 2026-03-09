@@ -27,6 +27,9 @@ export interface CompareOptions {
   sandboxDir?: string;
   resultsDir?: string;
   queryFile?: string;
+  /** Embedding dimensions for sandbox DBs. Must match the active embedding model.
+   *  Defaults to 384 (all-MiniLM-L6-v2). */
+  dimensions?: number;
 }
 
 export interface CompareResult {
@@ -37,6 +40,8 @@ export interface CompareResult {
 // Constants
 // ---------------------------------------------------------------------------
 
+/** Must match the active embedding model's output dimensions.
+ *  384 = all-MiniLM-L6-v2, 768 = nomic-embed-text-v1.5, 1024 = mxbai-embed-large-v1. */
 const DEFAULT_DIMENSIONS = 384;
 const DEFAULT_COLLECTION_NAME = 'eval';
 
@@ -76,6 +81,7 @@ export async function runCompare(options: CompareOptions): Promise<CompareResult
     sandboxDir,
     resultsDir,
     queryFile,
+    dimensions = DEFAULT_DIMENSIONS,
   } = options;
 
   // Validate: must provide at least one comparison mode
@@ -144,7 +150,7 @@ export async function runCompare(options: CompareOptions): Promise<CompareResult
       if (!sbExists) {
         // Create sandbox, swap to it, ingest, swap back
         const sandboxDbPath = createSandbox(profileHash, sandboxDir);
-        const { restore } = swapToSandbox(sandboxDbPath, DEFAULT_DIMENSIONS);
+        const { restore } = swapToSandbox(sandboxDbPath, dimensions);
 
         try {
           await ingestDirectory({
@@ -154,13 +160,13 @@ export async function runCompare(options: CompareOptions): Promise<CompareResult
             glob: '**/*.{md,txt,html,htm,pdf}',
           });
         } finally {
-          restore(mainDbPath, DEFAULT_DIMENSIONS);
+          restore(mainDbPath, dimensions);
         }
       }
 
       // Swap to sandbox, run eval, swap back
       const sandboxDbPath = createSandbox(profileHash, sandboxDir);
-      const { restore } = swapToSandbox(sandboxDbPath, DEFAULT_DIMENSIONS);
+      const { restore } = swapToSandbox(sandboxDbPath, dimensions);
 
       try {
         const result = await runEval({
@@ -176,7 +182,7 @@ export async function runCompare(options: CompareOptions): Promise<CompareResult
 
         scoreboards.push(result.scoreboard);
       } finally {
-        restore(mainDbPath, DEFAULT_DIMENSIONS);
+        restore(mainDbPath, dimensions);
       }
     }
   }

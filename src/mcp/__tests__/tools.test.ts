@@ -624,7 +624,7 @@ describe('MCP read tools', () => {
               expectedKeywords: [['work', 'order']],
             },
           ],
-          searchOverrides: { keyword_weight: 0.9 },
+          searchOverrides: { hybrid_keyword_weight: 0.9 },
         },
         DEFAULT_CONFIG,
       );
@@ -674,8 +674,8 @@ describe('MCP read tools', () => {
             },
           ],
           searchOverrides: [
-            { name: 'low-keyword', overrides: { keyword_weight: 0.1 } },
-            { name: 'high-keyword', overrides: { keyword_weight: 0.9 } },
+            { name: 'low-keyword', overrides: { hybrid_keyword_weight: 0.1 } },
+            { name: 'high-keyword', overrides: { hybrid_keyword_weight: 0.9 } },
           ],
         },
         DEFAULT_CONFIG,
@@ -719,7 +719,7 @@ describe('MCP read tools', () => {
         {
           queries: [{ id: 'bad' }] as unknown as Array<{ id: string; query: string; expectedKeywords: string[][] }>,
           searchOverrides: [
-            { name: 'test', overrides: { keyword_weight: 0.5 } },
+            { name: 'test', overrides: { hybrid_keyword_weight: 0.5 } },
           ],
         },
         DEFAULT_CONFIG,

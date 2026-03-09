@@ -3,7 +3,7 @@
 import { hybridSearch } from '../core/search/hybrid.js';
 import { getDatabase } from '../core/db/connection.js';
 import { isGoldResult } from './queries.js';
-import { recallAtK, mrr, computeScoreboard } from './scorer.js';
+import { recallAtK, mrr, computeScoreboard, K_VALUES } from './scorer.js';
 import { saveResult } from './results.js';
 import type { GoldQuery } from './queries.js';
 import type { ScoredQueryResult } from './scorer.js';
@@ -32,12 +32,6 @@ export interface RunEvalResult {
   details: QueryResultDetail[];
   savedPath?: string;
 }
-
-// ---------------------------------------------------------------------------
-// K values for per-query recall computation
-// ---------------------------------------------------------------------------
-
-const K_VALUES = [1, 3, 5, 10] as const;
 
 // ---------------------------------------------------------------------------
 // Content fetcher — retrieves full content from DB for gold matching
@@ -73,6 +67,10 @@ function fetchResultContent(result: SearchResult): string {
         .prepare('SELECT content FROM examples WHERE id = ?')
         .get(result.id) as { content: string } | undefined;
       return row?.content ?? '';
+    }
+    default: {
+      const _exhaustive: never = result.entityType;
+      return '';
     }
   }
 }

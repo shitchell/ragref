@@ -197,7 +197,7 @@ describe('Phase 6 E2E: eval harness lifecycle', () => {
         },
         {
           name: 'high-keyword',
-          overrides: { keyword_weight: 0.8 },
+          overrides: { hybrid_keyword_weight: 0.8 },
         },
       ],
     });
