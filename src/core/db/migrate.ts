@@ -24,7 +24,17 @@ export function runMigrations(db: Database.Database): void {
   if (currentVersion >= SCHEMA_VERSION) return;
 
   if (currentVersion < 2) {
-    db.exec(`ALTER TABLE document_versions ADD COLUMN version_scheme TEXT NOT NULL DEFAULT 'semver'`);
+    // ALTER TABLE does not support IF NOT EXISTS — guard with PRAGMA table_info
+    // to make this step idempotent (handles interrupted prior migrations).
+    const cols = db
+      .prepare('PRAGMA table_info(document_versions)')
+      .all() as Array<{ name: string }>;
+    const hasVersionScheme = cols.some((c) => c.name === 'version_scheme');
+    if (!hasVersionScheme) {
+      db.exec(
+        `ALTER TABLE document_versions ADD COLUMN version_scheme TEXT NOT NULL DEFAULT 'semver'`,
+      );
+    }
     db.exec(`CREATE TABLE IF NOT EXISTS ref_versions (
       ref_id TEXT NOT NULL REFERENCES refs(id) ON DELETE CASCADE,
       version TEXT NOT NULL,
