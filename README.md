@@ -7,7 +7,7 @@ Stores ingested docs in a local SQLite + sqlite-vec database (default: `~/.confi
 ## Install
 
 ```sh
-npm install -g ragref
+npm install -g @shitchell/ragref
 ```
 
 Provides two binaries:

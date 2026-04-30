@@ -1,5 +1,5 @@
 {
-  "name": "ragref",
+  "name": "@shitchell/ragref",
   "version": "0.1.0",
   "type": "module",
   "description": "RAG + vector-based code and documentation reference CLI, with MCP server support.",
