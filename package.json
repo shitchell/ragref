@@ -2,7 +2,19 @@
   "name": "ragref",
   "version": "0.1.0",
   "type": "module",
-  "private": true,
+  "description": "RAG + vector-based code and documentation reference CLI, with MCP server support.",
+  "license": "WTFPL",
+  "author": "Shaun Mitchell",
+  "keywords": ["rag", "vector", "embeddings", "sqlite", "mcp", "cli", "reference", "search"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shitchell/ragref.git"
+  },
+  "homepage": "https://github.com/shitchell/ragref#readme",
+  "bugs": {
+    "url": "https://github.com/shitchell/ragref/issues"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
   "scripts": {
     "build": "tsc",
     "dev": "tsx src/cli/index.ts",
