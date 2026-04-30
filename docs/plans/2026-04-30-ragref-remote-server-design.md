@@ -96,7 +96,7 @@ without inventing upload protocol semantics.
 ### D6. Embedding model lives on the server
 
 `@huggingface/transformers` runs in the server process. Model weights
-download once into `/var/lib/ragref/models/`. Clients never touch
+download once into `/u02/ragref/models/`. Clients never touch
 embeddings.
 
 **Rationale:** big win for laptops (no GPU/model-download tax); aligns
@@ -118,7 +118,7 @@ shouldn't be in ragref.
 ragref serve \
   --host 127.0.0.1 \
   --port 8080 \
-  --db /var/lib/ragref/ragref.db \
+  --db /u02/ragref/ragref.db \
   --token-env RAGREF_AUTH_TOKEN \
   [--token-file /etc/ragref/token] \
   [--log-level info]
@@ -173,12 +173,14 @@ same handler functions internally — REST and MCP stay in lockstep.
 1. **systemd unit** `ragref.service`:
    - `User=ragref`, `Group=ragref`
    - `EnvironmentFile=/etc/ragref/env` (holds `RAGREF_AUTH_TOKEN`)
-   - `ExecStart=/usr/bin/node /opt/ragref/dist/cli/index.js serve --port 8080 --db /var/lib/ragref/ragref.db`
+   - `ExecStart=/usr/bin/node /opt/ragref/dist/cli/index.js serve --port 8080 --db /u02/ragref/ragref.db`
    - `Restart=on-failure`
 2. **Caddy block** for `ragref.devops.trinoor.com` → `127.0.0.1:8080`,
    automatic TLS via internal CA or Let's Encrypt.
 3. **Initial DB**: rsync existing `~/.config/ragref/ragref.db` from
-   Shaun's laptop to `/var/lib/ragref/ragref.db` (chown ragref:ragref).
+   Shaun's laptop to `/u02/ragref/ragref.db` (chown ragref:ragref).
+   Persistent state lives under `/u02/` on devops.trinoor.com — never
+   under home directories.
 4. **Token**: `openssl rand -hex 32 > /etc/ragref/token`, distribute
    out-of-band (1Password / Slack DM).
 5. **Smoke test**: `curl -H "Authorization: Bearer $T" https://ragref.devops.trinoor.com/healthz`.
