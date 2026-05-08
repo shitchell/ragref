@@ -10,9 +10,18 @@ export const globals: {
   verbose: boolean;
   jsonOutput: boolean;
   quiet: boolean;
+  /** --remote <url>: per-invocation override of config.remote.url. */
+  remoteOverride: string | undefined;
+  /** --token <t>: per-invocation override of config.remote.token. */
+  tokenOverride: string | undefined;
+  /** --local: force local execution even when config.remote.enabled. */
+  forceLocal: boolean;
 } = {
   config: null,
   verbose: false,
   jsonOutput: false,
   quiet: false,
+  remoteOverride: undefined,
+  tokenOverride: undefined,
+  forceLocal: false,
 };
