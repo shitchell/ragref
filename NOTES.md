@@ -5,6 +5,50 @@ this eventually" items that don't belong in a design doc yet.
 
 ---
 
+## Phase A follow-ups
+
+Identified during PR #1 review. Not blockers; track here so we don't lose
+them.
+
+- **Consolidate entity-id → table mapping.** The `id-prefix → table-name`
+  switch lives in three places after Phase A: `src/server/index.ts`
+  (`handleShow`), `src/client/dispatch.ts` (`dispatchShow` local path),
+  and historically `src/cli/show.ts` (now removed). Extract a helper
+  in `src/core/entities/by-id.ts` (`getEntityById(id)` → row) so future
+  endpoints don't fork it again.
+
+- **Non-read CLI commands silently hit local DB when remote is enabled.**
+  When `config.remote.enabled: true`, commands like `ragref ref add`,
+  `ragref ingest`, `ragref admin re-embed`, `ragref example update`
+  still write to the local DB instead of erroring or routing to the
+  server. Acceptable today (Phase A is read-only on the wire) but
+  diverges from SSOT. Phase B/C should either (a) hard-error those
+  commands when remote is active until the corresponding endpoints
+  land, or (b) route them through dispatch as each phase lands.
+  Recommended: (a) — explicit failure beats silent divergence.
+
+- **`--log-level` flag on `ragref serve` is parsed but unused.** Wire
+  it to a real logger (pino or a tiny console wrapper) when we add
+  request access logging.
+
+- **No request access logging on the server.** Useful before deploying
+  to devops.trinoor.com — needed for debugging auth failures and for
+  audit. Wire alongside the `--log-level` flag above.
+
+- **`stripTrailingSlash` in `src/client/dispatch.ts` only strips one
+  slash.** `http://x///` becomes `http://x//`. Trivial, swap for a
+  regex (`url.replace(/\/+$/, '')`) when convenient.
+
+- **`handleShow`'s `switch (entityType)` has an unreachable `default`
+  branch.** Replace with a `: never` exhaustiveness check so the
+  compiler catches new entity types.
+
+- **Dispatch search round-trip test is shallow.** Only asserts
+  `Array.isArray`. Should compare local vs remote result content for
+  a real parity check (insert a known doc, search, compare top hit).
+
+---
+
 ## Local cache hybrid (post-v0.2)
 
 **Status:** parked. v0.2 is remote-only — clients always go to the server.
