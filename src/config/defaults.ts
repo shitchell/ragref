@@ -46,4 +46,10 @@ export const DEFAULT_CONFIG: RagrefConfig = {
     port: 3100,
     host: '127.0.0.1',
   },
+  remote: {
+    enabled: false,
+    url: '',
+    token: '',
+    timeout_ms: 15000,
+  },
 };

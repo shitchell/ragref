@@ -19,6 +19,39 @@ describe('DEFAULT_CONFIG', () => {
     expect(DEFAULT_CONFIG.search.sigmoid_center).toBe(1.15);
     expect(DEFAULT_CONFIG.search.default_limit).toBe(10);
   });
+
+  it('has remote block disabled by default', () => {
+    expect(DEFAULT_CONFIG.remote).toBeDefined();
+    expect(DEFAULT_CONFIG.remote.enabled).toBe(false);
+    expect(DEFAULT_CONFIG.remote.timeout_ms).toBe(15000);
+  });
+});
+
+describe('remote config', () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ragref-remote-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('parses remote block from yaml with env interpolation', () => {
+    process.env['RAGREF_REMOTE_TEST_TOKEN'] = 'abc-123';
+    const configPath = path.join(tmpDir, 'config.yaml');
+    fs.writeFileSync(
+      configPath,
+      'remote:\n  enabled: true\n  url: https://example.invalid\n  token: ${RAGREF_REMOTE_TEST_TOKEN}\n  timeout_ms: 30000\n',
+    );
+    const config = loadConfig(configPath);
+    expect(config.remote.enabled).toBe(true);
+    expect(config.remote.url).toBe('https://example.invalid');
+    expect(config.remote.token).toBe('abc-123');
+    expect(config.remote.timeout_ms).toBe(30000);
+    delete process.env['RAGREF_REMOTE_TEST_TOKEN'];
+  });
 });
 
 describe('applyOverrides', () => {
