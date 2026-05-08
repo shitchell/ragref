@@ -127,6 +127,12 @@ function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string');
 }
 
+const ENTITY_TYPE_FILTERS = ['doc', 'chunk', 'ref', 'example', 'all'] as const;
+
+function isEntityTypeFilter(v: unknown): v is EntityTypeFilter {
+  return typeof v === 'string' && (ENTITY_TYPE_FILTERS as readonly string[]).includes(v);
+}
+
 function authenticateOr401(
   req: IncomingMessage,
   token: string,
@@ -266,9 +272,16 @@ async function handleSearch(
       : config.search.default_limit;
 
   const collectionFilter = isString(body.collection) ? body.collection : undefined;
-  const typeFilter: EntityTypeFilter = isString(body.type)
-    ? (body.type as EntityTypeFilter)
-    : 'all';
+  let typeFilter: EntityTypeFilter = 'all';
+  if (body.type !== undefined) {
+    if (!isEntityTypeFilter(body.type)) {
+      return badRequest(
+        res,
+        `type must be one of: ${ENTITY_TYPE_FILTERS.join(', ')}`,
+      );
+    }
+    typeFilter = body.type;
+  }
   const tagFilter = isStringArray(body.tags) ? body.tags : undefined;
   const queryVersion = isString(body.version) ? body.version : undefined;
 

@@ -24,9 +24,9 @@ program
   .option('--verbose', 'Verbose output', false)
   .option('--json', 'JSON output', false)
   .option('--quiet', 'Suppress non-essential output', false)
-  .option('--remote <url>', 'Override remote server URL (overrides config.remote.url)')
-  .option('--token <token>', 'Override remote bearer token (overrides config.remote.token)')
-  .option('--local', 'Force local execution (ignore remote config)', false)
+  .option('--remote <url>', 'Override remote server URL (also activates remote dispatch even when remote.enabled=false)')
+  .option('--token <token>', 'Override remote bearer token (also activates remote dispatch even when remote.enabled=false)')
+  .option('--local', 'Force local execution (ignore remote config and any --remote/--token flags)', false)
   .hook('preAction', (thisCommand) => {
     const opts = thisCommand.opts() as {
       c?: string[];

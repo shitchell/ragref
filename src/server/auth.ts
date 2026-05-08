@@ -1,5 +1,6 @@
 // src/server/auth.ts — bearer token auth + scope checks (design D3)
 import * as fs from 'node:fs';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 export type Scope = 'read' | 'ingest' | 'admin';
 
@@ -62,8 +63,10 @@ export function extractBearer(authHeader: string | undefined): string | null {
  * the bearer token matches the configured server token (single-shared-token
  * model — see D3). Returns null on missing/invalid token.
  *
- * Constant-time comparison to defeat trivial timing attacks. Tokens may
- * differ in length; we compare lengths first as a fast reject path.
+ * Compares SHA-256 digests with timingSafeEqual so the comparison runs in
+ * constant time regardless of presented-token length — bailing on length
+ * mismatch (or comparing raw strings of different lengths) leaks the
+ * configured token length via response timing.
  */
 export function authenticate(
   authHeader: string | undefined,
@@ -76,12 +79,9 @@ export function authenticate(
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
 }
 
 /**
