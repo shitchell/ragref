@@ -108,6 +108,14 @@ export const McpConfigSchema = z.object({
 });
 export type McpConfig = z.infer<typeof McpConfigSchema>;
 
+export const RemoteConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  url: z.string().default(''),
+  token: z.string().default(''),
+  timeout_ms: z.number().default(15000),
+});
+export type RemoteConfig = z.infer<typeof RemoteConfigSchema>;
+
 export const RagrefConfigSchema = z.object({
   profiles: z.record(z.string(), ProfileSchema).default({}),
   collections: z.record(z.string(), CollectionConfigSchema).default({}),
@@ -118,5 +126,6 @@ export const RagrefConfigSchema = z.object({
   api_keys: z.record(z.string(), z.string()).default({}),
   database: withDefaults(DatabaseConfigSchema),
   mcp: withDefaults(McpConfigSchema),
+  remote: withDefaults(RemoteConfigSchema),
 });
 export type RagrefConfig = z.infer<typeof RagrefConfigSchema>;

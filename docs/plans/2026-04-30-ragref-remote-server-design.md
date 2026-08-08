@@ -189,6 +189,18 @@ same handler functions internally — REST and MCP stay in lockstep.
 
 ## Phased delivery
 
+> **Phase A — DELIVERED** (2026-04-30, branch `feature/remote-server`).
+> Server skeleton, bearer auth with scope-aware shape, read endpoints
+> (`/healthz`, `/v1/search`, `/v1/refs/:id`, `/v1/examples/:id`,
+> `/v1/show/:id`, `/v1/collections`), `ragref serve` CLI, and
+> `src/client/dispatch.ts` wiring read commands through local-or-remote.
+> PR: https://github.com/shitchell/ragref/pull/1.
+>
+> CLI read surface: `show <id>` is the canonical read-by-id command (it
+> detects entity type from the ID prefix). The typed `/v1/refs/:id` and
+> `/v1/examples/:id` endpoints exist for typed-agent clients (MCP,
+> third-party) — there are no `ref get` / `example get` subcommands.
+
 - **Phase A** — server skeleton + auth + read endpoints + CLI client
   read dispatch. Demoable with the existing DB; teammates can search.
 - **Phase B** — ingest endpoints (URL + git source). Server-side

@@ -138,9 +138,17 @@ collectionCommand
   .command('list')
   .description('List all collections with document and chunk counts')
   .action(async () => {
-    ensureDb();
-    const { listCollections } = await import('../core/admin/collections.js');
-    const collections = listCollections();
+    const config = globals.config;
+    if (config === null) throw new Error('Config not loaded');
+    const { dispatchListCollections, resolveRemote } = await import('../client/dispatch.js');
+    const ctx = {
+      config,
+      remoteOverride: globals.remoteOverride,
+      tokenOverride: globals.tokenOverride,
+      forceLocal: globals.forceLocal,
+    };
+    if (resolveRemote(ctx) === null) ensureDb();
+    const collections = await dispatchListCollections(ctx);
 
     if (globals.jsonOutput) {
       console.log(JSON.stringify(collections, null, 2));

@@ -6,6 +6,7 @@ import { resolvePath } from '../config/loader.js';
 import { resolveProfile } from '../config/profiles.js';
 import { hybridSearch } from '../core/search/hybrid.js';
 import { formatSearchResults } from './display.js';
+import { dispatchSearch, resolveRemote } from '../client/dispatch.js';
 import type { SummaryProfileConfig } from '../config/schema.js';
 
 export const searchCommand = new Command('search')
@@ -30,34 +31,55 @@ export const searchCommand = new Command('search')
     const config = globals.config;
     if (config === null) throw new Error('Config not loaded');
 
-    const dbPath = resolvePath(config.database.path);
-    createDatabase(dbPath, { dimensions: 384 });
+    const ctx = {
+      config,
+      remoteOverride: globals.remoteOverride,
+      tokenOverride: globals.tokenOverride,
+      forceLocal: globals.forceLocal,
+    };
+    const remote = resolveRemote(ctx);
+
+    // Only open the local DB when we're running locally — saves a sqlite-vec
+    // load on remote-mode invocations.
+    if (remote === null) {
+      const dbPath = resolvePath(config.database.path);
+      createDatabase(dbPath, { dimensions: 384 });
+    }
 
     const limit = opts.limit ?? config.search.default_limit;
-
     const typeFilter = opts.type as 'doc' | 'chunk' | 'ref' | 'example' | 'all';
 
-    // Resolve summary profile for lazy generation if enabled
+    // Lazy summary profile only meaningful for local execution.
     let summaryProfile: SummaryProfileConfig | undefined;
-    if (config.summaries.lazy_on_search) {
+    if (remote === null && config.summaries.lazy_on_search) {
       const { profile } = resolveProfile(config, {
         collectionName: opts.collection ?? 'default',
       });
       summaryProfile = profile.summaries;
     }
 
-    const results = await hybridSearch({
-      query,
-      limit,
-      searchConfig: config.search,
-      displayConfig: config.display,
-      collectionFilter: opts.collection,
-      typeFilter,
-      tagFilter: opts.tags,
-      summariesConfig: config.summaries,
-      summaryProfile,
-      queryVersion: opts.version,
-    });
+    const results =
+      remote !== null
+        ? await dispatchSearch(ctx, {
+            query,
+            limit,
+            collection: opts.collection,
+            typeFilter,
+            tags: opts.tags,
+            version: opts.version,
+          })
+        : await hybridSearch({
+            query,
+            limit,
+            searchConfig: config.search,
+            displayConfig: config.display,
+            collectionFilter: opts.collection,
+            typeFilter,
+            tagFilter: opts.tags,
+            summariesConfig: config.summaries,
+            summaryProfile,
+            queryVersion: opts.version,
+          });
 
     console.log(formatSearchResults(results, globals.verbose, globals.jsonOutput));
   });

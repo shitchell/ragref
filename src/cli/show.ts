@@ -1,46 +1,34 @@
 // src/cli/show.ts
 import { Command } from 'commander';
 import { globals } from './globals.js';
-import { createDatabase, getDatabase } from '../core/db/connection.js';
+import { createDatabase } from '../core/db/connection.js';
 import { resolvePath } from '../config/loader.js';
-import { detectEntityType } from '../types/ids.js';
+import { dispatchShow, resolveRemote } from '../client/dispatch.js';
 
 export const showCommand = new Command('show')
   .description('Show a specific entity by ID')
   .argument('<id>', 'Entity ID (type detected from prefix)')
   .option('--with-related', 'Show related entities')
   .option('--with-chunks', 'For docs: show all chunks')
-  .action((id: string, opts: { withRelated?: boolean; withChunks?: boolean }) => {
+  .action(async (id: string, _opts: { withRelated?: boolean; withChunks?: boolean }) => {
     const config = globals.config;
     if (config === null) throw new Error('Config not loaded');
 
-    const dbPath = resolvePath(config.database.path);
-    createDatabase(dbPath, { dimensions: 384 });
-    const db = getDatabase();
+    const ctx = {
+      config,
+      remoteOverride: globals.remoteOverride,
+      tokenOverride: globals.tokenOverride,
+      forceLocal: globals.forceLocal,
+    };
 
-    const entityType = detectEntityType(id);
-
-    let entity: Record<string, unknown> | undefined;
-
-    switch (entityType) {
-      case 'doc':
-        entity = db.prepare('SELECT * FROM documents WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-        break;
-      case 'chunk':
-        entity = db.prepare('SELECT * FROM chunks WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-        break;
-      case 'ref':
-        entity = db.prepare('SELECT * FROM refs WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-        break;
-      case 'example':
-        entity = db.prepare('SELECT * FROM examples WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-        break;
-      default:
-        console.error(`Unknown entity type for ID: ${id}`);
-        process.exit(1);
+    if (resolveRemote(ctx) === null) {
+      const dbPath = resolvePath(config.database.path);
+      createDatabase(dbPath, { dimensions: 384 });
     }
 
-    if (entity === undefined) {
+    const entity = await dispatchShow(ctx, id);
+
+    if (entity === null) {
       console.error(`Entity not found: ${id}`);
       process.exit(1);
     }

@@ -11,6 +11,7 @@ import { exampleCommand } from './example.js';
 import { graphCommand } from './graph.js';
 import { configCommand } from './config.js';
 import { evalCommand } from './eval.js';
+import { serveCommand } from './serve.js';
 
 const program = new Command();
 
@@ -23,6 +24,9 @@ program
   .option('--verbose', 'Verbose output', false)
   .option('--json', 'JSON output', false)
   .option('--quiet', 'Suppress non-essential output', false)
+  .option('--remote <url>', 'Override remote server URL (also activates remote dispatch even when remote.enabled=false)')
+  .option('--token <token>', 'Override remote bearer token (also activates remote dispatch even when remote.enabled=false)')
+  .option('--local', 'Force local execution (ignore remote config and any --remote/--token flags)', false)
   .hook('preAction', (thisCommand) => {
     const opts = thisCommand.opts() as {
       c?: string[];
@@ -30,6 +34,9 @@ program
       verbose?: boolean;
       json?: boolean;
       quiet?: boolean;
+      remote?: string;
+      token?: string;
+      local?: boolean;
     };
 
     globals.config = resolveConfig({
@@ -39,6 +46,9 @@ program
     globals.verbose = opts.verbose ?? false;
     globals.jsonOutput = opts.json ?? false;
     globals.quiet = opts.quiet ?? false;
+    globals.remoteOverride = opts.remote;
+    globals.tokenOverride = opts.token;
+    globals.forceLocal = opts.local ?? false;
   });
 
 program.addCommand(adminCommand);
@@ -50,6 +60,7 @@ program.addCommand(exampleCommand);
 program.addCommand(graphCommand);
 program.addCommand(configCommand);
 program.addCommand(evalCommand);
+program.addCommand(serveCommand);
 
 export { program };
 
